@@ -6,21 +6,8 @@ using System.Text.Json;
 
 namespace HeadlessServer
 {
-    /// <summary>
-    /// Loads <see cref="ServerConfig"/> from <c>config.json</c> beside the executable.
-    ///
-    /// Behaviour:
-    /// <list type="bullet">
-    /// <item>A missing file is created from the built-in defaults.</item>
-    /// <item>An unreadable or malformed file is reported and the defaults are used, so a
-    /// typo can never stop the server from starting.</item>
-    /// <item>Properties omitted from the file keep their default value.</item>
-    /// <item>Out-of-range values are reported and replaced by the default.</item>
-    /// </list>
-    /// </summary>
     public static class ConfigLoader
     {
-        /// <summary>Name of the configuration file looked up beside the executable.</summary>
         public const string FileName = "config.json";
 
         private static readonly JsonSerializerOptions ReadOptions = new JsonSerializerOptions
@@ -35,15 +22,8 @@ namespace HeadlessServer
             WriteIndented = true
         };
 
-        /// <summary>Absolute path of the configuration file.</summary>
         public static string ConfigPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
 
-        /// <summary>
-        /// Reads the configuration file, applies overrides, validates the result, and
-        /// publishes it through <see cref="ServerConfig.Current"/>.
-        /// </summary>
-        /// <param name="args">Command line arguments; these win over the file.</param>
-        /// <returns>The effective configuration.</returns>
         public static ServerConfig Load(string[] args)
         {
             ServerConfig config = LoadOrCreate(ConfigPath);
@@ -56,10 +36,6 @@ namespace HeadlessServer
             return config;
         }
 
-        /// <summary>
-        /// Persists the current configuration, so a choice made at the startup prompt survives the
-        /// next start instead of being overwritten by the previous file contents.
-        /// </summary>
         public static bool Save()
         {
             try
@@ -86,7 +62,6 @@ namespace HeadlessServer
                 }
                 catch (Exception ex)
                 {
-                    // A missing file is not fatal: the server runs on built-in defaults.
                     Console.WriteLine($"[Config] Could not write default configuration to {path}: {ex.Message}");
                 }
                 return defaults;
@@ -112,80 +87,47 @@ namespace HeadlessServer
             }
         }
 
-        /// <summary>
-        /// Maps the documented environment variables onto the file's values. Environment
-        /// variables win over the file so container deployments can override it without
-        /// editing it.
-        /// </summary>
         private static void ApplyEnvironmentOverrides(ServerConfig config)
         {
             string? contentPath = Environment.GetEnvironmentVariable("VALLEY_CONTENT_PATH");
             if (!string.IsNullOrWhiteSpace(contentPath))
-            {
                 config.Paths.ContentPath = contentPath!;
-            }
+
+            string? savesPath = Environment.GetEnvironmentVariable("VALLEY_SAVES_PATH");
+            if (!string.IsNullOrWhiteSpace(savesPath))
+                config.Paths.SavesDirectory = savesPath!;
         }
 
-        /// <summary>
-        /// Applies command line arguments. They win over both the file and the
-        /// environment so a one-off launch can override a deployed configuration.
-        /// </summary>
         private static void ApplyCommandLineOverrides(ServerConfig config, string[] args)
         {
             for (int i = 0; i < args.Length; i++)
             {
-                if (!string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase) || i + 1 >= args.Length)
+                if (string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
-                    continue;
+                    if (int.TryParse(args[i + 1], out int port) && port is >= 1024 and <= 65535)
+                        config.Network.Port = port;
+                    else
+                        Console.WriteLine($"[Config] Ignoring invalid --port '{args[i + 1]}'; keeping {config.Network.Port}.");
                 }
-
-                if (!int.TryParse(args[i + 1], out int port))
+                else if (string.Equals(args[i], "--saves-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
-                    Console.WriteLine($"[Config] Ignoring --port: '{args[i + 1]}' is not a number; keeping {config.Network.Port}.");
-                    return;
+                    config.Paths.SavesDirectory = args[i + 1];
                 }
-                if (port < 1024 || port > 65535)
-                {
-                    Console.WriteLine($"[Config] Ignoring --port {port}: outside [1024, 65535]; keeping {config.Network.Port}.");
-                    return;
-                }
-
-                config.Network.Port = port;
-                return;
             }
         }
 
-        /// <summary>
-        /// Repairs values that a JSON document can express but the server cannot use:
-        /// explicit nulls for a whole section, and null strings.
-        /// </summary>
         private static void Normalize(ServerConfig config)
         {
-            if (config.Network == null)
-            {
-                Console.WriteLine("[Config] \"Network\" was null; using defaults.");
-                config.Network = new ServerConfig.NetworkSection();
-            }
-            if (config.World == null)
-            {
-                Console.WriteLine("[Config] \"World\" was null; using defaults.");
-                config.World = new ServerConfig.WorldSection();
-            }
-            if (config.Simulation == null)
-            {
-                Console.WriteLine("[Config] \"Simulation\" was null; using defaults.");
-                config.Simulation = new ServerConfig.SimulationSection();
-            }
-            if (config.Paths == null)
-            {
-                Console.WriteLine("[Config] \"Paths\" was null; using defaults.");
-                config.Paths = new ServerConfig.PathsSection();
-            }
+            config.Network ??= new ServerConfig.NetworkSection();
+            config.World ??= new ServerConfig.WorldSection();
+            config.Simulation ??= new ServerConfig.SimulationSection();
+            config.Paths ??= new ServerConfig.PathsSection();
 
             config.World.FarmName = config.World.FarmName?.Trim() ?? "";
             config.World.HostName = config.World.HostName?.Trim() ?? "";
             config.Paths.ContentPath = config.Paths.ContentPath?.Trim() ?? "";
-            config.Paths.SaveDirectory = config.Paths.SaveDirectory?.Trim() ?? "";
+            config.Paths.SavesDirectory = config.Paths.SavesDirectory?.Trim() ?? "";
+            config.Paths.SaveDirectory = null; // drop obsolete field on save
         }
 
         private static void Validate(ServerConfig config)
@@ -206,20 +148,9 @@ namespace HeadlessServer
             world.StarterParsnipSeeds = RequireRange("World.StarterParsnipSeeds", world.StarterParsnipSeeds, 0, 999, 15);
 
             config.Simulation.MillisecondsPerTenMinutes = RequireRange(
-                "Simulation.MillisecondsPerTenMinutes", config.Simulation.MillisecondsPerTenMinutes, 1, 3600000, 1000);
+                "Simulation.MillisecondsPerTenMinutes", config.Simulation.MillisecondsPerTenMinutes, 100, 3600000, 7000);
 
-            config.Paths.SaveDirectory = RequireText("Paths.SaveDirectory", config.Paths.SaveDirectory, "saved_farmhands");
-
-            // Cross-section advisories: these combinations are legal but almost certainly
-            // not what the operator intended, so they are reported without being changed.
-            if (network.MaxConnections < world.MaxFarmhands)
-            {
-                Console.WriteLine($"[Config] Network.MaxConnections ({network.MaxConnections}) is below World.MaxFarmhands ({world.MaxFarmhands}); some farmhands may fail to connect.");
-            }
-            if (world.StartingCabins > world.MaxFarmhands)
-            {
-                Console.WriteLine($"[Config] World.StartingCabins ({world.StartingCabins}) exceeds World.MaxFarmhands ({world.MaxFarmhands}); extra cabins stay empty.");
-            }
+            config.Paths.SavesDirectory = RequireText("Paths.SavesDirectory", config.Paths.SavesDirectory, "saves");
         }
 
         private static int RequireRange(string key, int value, int min, int max, int fallback)
@@ -259,14 +190,12 @@ namespace HeadlessServer
             string contentPath = string.IsNullOrWhiteSpace(config.Paths.ContentPath) ? "(auto)" : config.Paths.ContentPath;
 
             Console.WriteLine("[Config] Effective configuration:");
-            Console.WriteLine($"[Config]   Network.Port={network.Port} Network.MaxConnections={network.MaxConnections} " +
-                              $"Network.ConnectionTimeoutSeconds={network.ConnectionTimeoutSeconds} Network.PingIntervalSeconds={network.PingIntervalSeconds} " +
-                              $"Network.MaximumTransmissionUnit={network.MaximumTransmissionUnit}");
-            Console.WriteLine($"[Config]   World.FarmType={world.FarmType} World.FarmName={world.FarmName} World.HostName={world.HostName} " +
-                              $"World.Seed={world.Seed} World.StartingCabins={world.StartingCabins} World.CabinsSeparate={world.CabinsSeparate} " +
-                              $"World.MaxFarmhands={world.MaxFarmhands} World.StarterParsnipSeeds={world.StarterParsnipSeeds}");
+            Console.WriteLine($"[Config]   Network.Port={network.Port} MaxConnections={network.MaxConnections} " +
+                              $"Timeout={network.ConnectionTimeoutSeconds}s Ping={network.PingIntervalSeconds}s MTU={network.MaximumTransmissionUnit}");
+            Console.WriteLine($"[Config]   World.FarmType={world.FarmType} FarmName={world.FarmName} HostName={world.HostName} " +
+                              $"Seed={world.Seed} StartingCabins={world.StartingCabins} MaxFarmhands={world.MaxFarmhands}");
             Console.WriteLine($"[Config]   Simulation.MillisecondsPerTenMinutes={config.Simulation.MillisecondsPerTenMinutes}");
-            Console.WriteLine($"[Config]   Paths.ContentPath={contentPath} Paths.SaveDirectory={config.Paths.SaveDirectory}");
+            Console.WriteLine($"[Config]   Paths.ContentPath={contentPath} SavesDirectory={config.Paths.ResolveSavesRoot()}");
         }
     }
 }

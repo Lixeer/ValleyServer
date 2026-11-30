@@ -4,21 +4,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml;
 
 namespace HeadlessServer
 {
     /// <summary>
-    /// Startup-time world selection. The world is built while static game state is being
-    /// injected, which only happens once per process, so "which save to play" has to be decided
-    /// before the world is constructed. This runs before the game is initialised and asks the
-    /// operator to pick an existing save or start a new world.
+    /// Startup-time world selection backed by the server's configured <c>Paths.SavesDirectory</c>.
     /// </summary>
     public static class SaveSelection
     {
-        /// <summary>Keyword accepted at the prompt (and usable in config) for a brand new world.</summary>
         public const string NewWorldChoice = "new";
 
-        /// <summary>A save the server can load: one folder with a data file, its metadata and date.</summary>
         public sealed class SaveInfo
         {
             public string FolderName { get; init; } = "";
@@ -47,16 +43,12 @@ namespace HeadlessServer
                 $"{FolderName}  {FarmName} - {HostName}  {Calendar}  {WrittenUtc.ToLocalTime():yyyy-MM-dd HH:mm}  {SizeBytes / 1024} KB";
         }
 
-        /// <summary>
-        /// Lists the saves in the game's Saves folder, newest first.
-        /// The folder and its data file share one name, as the game writes them.
-        /// </summary>
         public static List<SaveInfo> ListSaves()
         {
             var saves = new List<SaveInfo>();
             try
             {
-                string root = StardewValley.Program.GetSavesFolder();
+                string root = ServerConfig.Current.Paths.ResolveSavesRoot();
                 if (!Directory.Exists(root))
                     return saves;
 
@@ -80,32 +72,25 @@ namespace HeadlessServer
 
         private static SaveInfo ReadInfo(string dir, string folderName, string dataFile)
         {
+            string farmName = "";
+            long gameId = 0;
+            int split = folderName.LastIndexOf('_');
+            if (split > 0 && long.TryParse(folderName[(split + 1)..], out long parsedId))
+            {
+                gameId = parsedId;
+                farmName = folderName[..split];
+            }
+
             var info = new SaveInfo
             {
                 FolderName = folderName,
                 DataFile = dataFile,
                 WrittenUtc = File.GetLastWriteTimeUtc(dataFile),
-                SizeBytes = new FileInfo(dataFile).Length
+                SizeBytes = new FileInfo(dataFile).Length,
+                GameId = gameId,
+                FarmName = farmName
             };
 
-            // <farmName>_<gameId>; cosmetic only, the numbers are parsed from the metadata file.
-            int split = folderName.LastIndexOf('_');
-            if (split > 0 && long.TryParse(folderName[(split + 1)..], out long gameId))
-            {
-                info = new SaveInfo
-                {
-                    FolderName = info.FolderName,
-                    DataFile = info.DataFile,
-                    WrittenUtc = info.WrittenUtc,
-                    SizeBytes = info.SizeBytes,
-                    GameId = gameId,
-                    FarmName = folderName[..split]
-                };
-            }
-
-            // SaveGameInfo is a small Farmer XML the game keeps for the save list. Reading the
-            // handful of values needed here avoids deserializing the whole world just to label a
-            // menu entry (and the metadata file is exactly what the game itself reads).
             try
             {
                 string infoPath = Path.Combine(dir, "SaveGameInfo");
@@ -129,7 +114,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Save][WARN] Could not read metadata for {folderName}: {ex.Message}");
+                Console.WriteLine($"[Save][WARN] Could not read SaveGameInfo for {folderName}: {ex.Message}");
             }
 
             return info;
@@ -139,14 +124,13 @@ namespace HeadlessServer
 
         private static Metadata ReadMetadata(string infoPath)
         {
-            var doc = new System.Xml.XmlDocument();
+            var doc = new XmlDocument();
             doc.Load(infoPath);
-            var root = doc.DocumentElement;
+            XmlElement? root = doc.DocumentElement;
 
             string? Text(string name) => root?.SelectSingleNode($"*[local-name()='{name}']")?.InnerText;
             int Number(string name) => int.TryParse(Text(name), out int v) ? v : 0;
 
-            // seasonForSaveGame is a 0-based index into the season order, not a name.
             int seasonIndex = Number("seasonForSaveGame");
             string? seasonName = seasonIndex is >= 0 and < 4
                 ? new[] { "spring", "summer", "fall", "winter" }[seasonIndex]
@@ -155,17 +139,11 @@ namespace HeadlessServer
             return new Metadata(Text("farmName"), Text("name"), Number("yearForSaveGame"), seasonName, Number("dayOfMonthForSaveGame"));
         }
 
-        /// <summary>
-        /// Decides which world to load before the world is built, using (in priority order) the
-        /// <c>--save</c> command line value, the saved configuration, or an interactive prompt.
-        /// The decision is written back to <see cref="ServerConfig.PathsSection.WorldSave"/>.
-        /// </summary>
         public static void Resolve(ServerConfig config, bool canPrompt)
         {
             var saves = ListSaves();
             string configured = (config.Paths.WorldSave ?? "").Trim();
 
-            // An explicit --save on the command line wins over both the file and the prompt.
             string? fromArgs = FindSaveArgument();
             if (fromArgs != null)
             {
@@ -179,20 +157,19 @@ namespace HeadlessServer
 
             if (!config.Paths.AskForWorldOnStartup)
             {
-                Apply(config, configured.Length == 0 ? NewWorldChoice : configured, saves, "config.json (AskForWorldOnStartup is off)");
+                Apply(config, configured.Length == 0 ? NewWorldChoice : configured, saves, "config.json (AskForWorldOnStartup=false)");
                 return;
             }
 
             if (!canPrompt)
             {
-                Console.WriteLine("[Save] No interactive console; using the configured world.");
-                Apply(config, hasUsableConfigured ? configured : NewWorldChoice, saves, "config.json (no console)");
+                Apply(config, hasUsableConfigured ? configured : (saves.FirstOrDefault()?.FolderName ?? NewWorldChoice), saves, "config.json (non-interactive)");
                 return;
             }
 
             PrintSaves(saves, configured);
             string? choice = Prompt(saves, configured);
-            Apply(config, choice ?? (hasUsableConfigured ? configured : NewWorldChoice), saves, "the startup prompt");
+            Apply(config, choice ?? (hasUsableConfigured ? configured : NewWorldChoice), saves, "startup prompt");
         }
 
         private static void Apply(ServerConfig config, string choice, List<SaveInfo> saves, string source)
@@ -210,22 +187,20 @@ namespace HeadlessServer
                 if (match != null)
                 {
                     config.Paths.WorldSave = match.FolderName;
-                    Console.WriteLine($"[Save] Loading world '{match.FolderName}' ({match.Calendar}) chosen by {source}.");
+                    Console.WriteLine($"[Save] Selected world '{match.FolderName}' ({match.Calendar}) from {source}.");
                 }
                 else
                 {
-                    // A stale or unknown folder name must not silently produce an empty farm:
-                    // fall back to the newest save, and only start fresh when there is none.
                     SaveInfo? newest = saves.FirstOrDefault();
                     if (newest != null)
                     {
                         config.Paths.WorldSave = newest.FolderName;
-                        Console.WriteLine($"[Save][WARN] '{choice}' is not an available save (from {source}); using the newest one instead.");
+                        Console.WriteLine($"[Save][WARN] '{choice}' not found ({source}); falling back to newest save '{newest.FolderName}'.");
                     }
                     else
                     {
                         config.Paths.WorldSave = NewWorldChoice;
-                        Console.WriteLine($"[Save][WARN] '{choice}' is not an available save (from {source}) and no saves exist; starting a new world.");
+                        Console.WriteLine($"[Save] No existing saves in {config.Paths.ResolveSavesRoot()}; starting a new world.");
                     }
                 }
             }
@@ -246,10 +221,7 @@ namespace HeadlessServer
                         return args[i]["--save=".Length..];
                 }
             }
-            catch
-            {
-                // Command line not readable in this host; fall through to the prompt.
-            }
+            catch { }
             return null;
         }
 
@@ -257,21 +229,21 @@ namespace HeadlessServer
         {
             Console.WriteLine();
             Console.WriteLine("========== 选择世界 ==========");
+            Console.WriteLine($"  存档目录：{ServerConfig.Current.Paths.ResolveSavesRoot()}");
             if (saves.Count == 0)
             {
-                Console.WriteLine("  存档目录里还没有世界。");
+                Console.WriteLine("  当前存档目录还没有世界。");
             }
             else
             {
-                Console.WriteLine($"  存档目录：{StardewValley.Program.GetSavesFolder()}");
                 for (int i = 0; i < saves.Count; i++)
                 {
-                    string marker = string.Equals(saves[i].FolderName, configured, StringComparison.OrdinalIgnoreCase) ? "  <= 上次的选择" : "";
+                    string marker = string.Equals(saves[i].FolderName, configured, StringComparison.OrdinalIgnoreCase) ? "  <= 上次选择" : "";
                     Console.WriteLine($"  [{i + 1}] {saves[i].Describe()}{marker}");
                 }
             }
-            Console.WriteLine($"  [n] 新建世界");
-            Console.WriteLine("  直接回车 = 使用上次的选择；也可以直接输入完整的存档名。");
+            Console.WriteLine("  [n] 新建世界");
+            Console.WriteLine("  直接回车 = 使用上次选择；也可输入序号或完整存档目录名。");
             Console.WriteLine("==============================");
         }
 
@@ -281,21 +253,11 @@ namespace HeadlessServer
             {
                 Console.Write("请选择世界 > ");
                 string? line;
-                try
-                {
-                    line = Console.ReadLine();
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[Save] Console input unavailable ({ex.Message}); using the configured world.");
-                    return null;
-                }
+                try { line = Console.ReadLine(); }
+                catch { return null; }
 
                 if (line == null)
-                {
-                    Console.WriteLine();
                     return null;
-                }
 
                 string text = line.Trim();
                 if (text.Length == 0)
@@ -303,8 +265,7 @@ namespace HeadlessServer
 
                 if (text.Equals("n", StringComparison.OrdinalIgnoreCase)
                     || text.Equals(NewWorldChoice, StringComparison.OrdinalIgnoreCase)
-                    || text == "新建"
-                    || text == "0")
+                    || text is "新建" or "0")
                     return NewWorldChoice;
 
                 if (int.TryParse(text, out int index) && index >= 1 && index <= saves.Count)
@@ -314,15 +275,12 @@ namespace HeadlessServer
                 if (byName != null)
                     return byName.FolderName;
 
-                // Last resort: let the operator name a folder that is not in the list (e.g. one that
-                // was just copied in); a wrong choice is reported when the world is loaded.
                 if (saves.Count == 0)
                     return text;
 
-                Console.WriteLine($"  没有这个选项：{text}（输入序号、n，或直接回车）");
+                Console.WriteLine($"  无效输入：{text}（请输入序号、n，或直接回车）");
             }
 
-            Console.WriteLine("[Save] Too many invalid attempts; using the configured world.");
             return null;
         }
     }

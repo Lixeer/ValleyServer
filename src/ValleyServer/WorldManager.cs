@@ -1,0 +1,342 @@
+#pragma warning disable SYSLIB0050
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Netcode;
+using StardewValley;
+using StardewValley.Buildings;
+using StardewValley.Locations;
+using StardewValley.Network;
+using StardewValley.Objects;
+using StardewValley.Pathfinding;
+using StardewValley.TerrainFeatures;
+using xTile.Dimensions;
+
+namespace HeadlessServer
+{
+    /// <summary>
+    /// Builds and maintains the authoritative Stardew Valley world state on the dedicated host.
+    /// Strictly follows vanilla <c>Game1.loadForNewGame</c> construction ordering so every
+    /// <see cref="FarmHouse"/> and <see cref="Cabin"/> receives its full starter furniture,
+    /// starter giftbox, wallpaper/flooring, and pre-allocated farmhand slot.
+    /// </summary>
+    internal static class WorldManager
+    {
+        private static string? _lastSnapshot;
+
+        public static void InitializeWorld(string selectedWorldFolder)
+        {
+            ServerConfig.WorldSection worldConfig = ServerConfig.Current.World;
+
+            Game1.whichFarm = worldConfig.FarmType;
+            Game1.uniqueIDForThisGame = worldConfig.Seed != 0
+                ? worldConfig.Seed
+                : (ulong)(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond);
+            Game1.season = Season.Spring;
+            Game1.dayOfMonth = 1;
+            Game1.year = 1;
+            Game1.timeOfDay = 600;
+            Game1.gameTimeInterval = 0;
+            Game1.startingCabins = worldConfig.StartingCabins;
+            Game1.cabinsSeparate = worldConfig.CabinsSeparate;
+            Game1.random = new Random(unchecked((int)Game1.uniqueIDForThisGame));
+            Game1.recentMultiplayerRandom = new Random(unchecked((int)Game1.uniqueIDForThisGame));
+
+            // 1. Construct authoritative Host Farmer BEFORE building locations:
+            //    Cabin.CreateFarmhand() and Building construction events access Game1.player.team!
+            var host = new Farmer(new FarmerSprite(null), Vector2.Zero, 2, worldConfig.HostName, Farmer.initialTools(), isMale: true)
+            {
+                UniqueMultiplayerID = 99999999L,
+                gameVersion = Game1.version ?? HeadlessRuntime.ProtocolVersion,
+                teamRoot = new NetRoot<FarmerTeam>(new FarmerTeam())
+            };
+            host.farmName.Value = worldConfig.FarmName;
+            host.isCustomized.Value = true;
+            // CRITICAL: Vanilla starts Day 1 with stats.DaysPlayed = 1 (not 0!), which drives
+            // Night 1 farmEvent sync, disconnectDay checks, and all DaysPlayed game queries.
+            host.stats.DaysPlayed = 1;
+            GameInternals.SetHasDedicatedHost(host.team, true);
+
+            GameInternals.SetLocalPlayer(host);
+            Game1.serverHost = new NetFarmerRoot(host);
+            Game1.SetSaveName(SaveGame.FilterFileName(worldConfig.FarmName));
+
+            // 2. Canonical location initialization order (matching Game1.loadForNewGame):
+            //    (a) Create Farm and register it in Game1.locations FIRST so Game1.getFarm() works!
+            //    (b) Call Game1.AddLocations() SECOND so FarmHouse, Greenhouse, Town, Mine, etc. exist!
+            //    (c) Call farm.AddDefaultBuildings(load: true) THIRD so Farmhouse links to FarmHouse
+            //        and BuildStartingCabins() runs Cabin(map) -> AddStarterGiftBox/AddStarterFurniture
+            //        and Cabin.CreateFarmhand() cleanly without NRE!
+            Game1.locations.Clear();
+            var farm = new Farm("Maps\\" + Farm.getMapNameFromTypeInt(Game1.whichFarm), "Farm");
+            Game1.locations.Add(farm);
+
+            Game1.AddLocations();
+            Game1.flushLocationLookup();
+
+            if (Game1.getLocationFromName("Town") == null)
+            {
+                Game1.locations.Add(new Town("Maps\\Town", "Town"));
+                Game1.flushLocationLookup();
+            }
+
+            farm.AddDefaultBuildings(load: true);
+            farm.onNewGame();
+            Game1.flushLocationLookup();
+
+            // Apply configured custom starter parsnip count to newly created cabin giftboxes if non-default.
+            SyncStarterGiftBoxesWithConfig(farm, worldConfig.StarterParsnipSeeds);
+
+            // 3. Assign canonical NetRoots to every top-level location.
+            //    (Building interiors like Cabin live inside Farm.buildings and share Farm.Root!)
+            Multiplayer mp = GameInternals.Multiplayer;
+            foreach (GameLocation loc in Game1.locations)
+            {
+                mp.locationRoot(loc);
+            }
+
+            // 4. Spawn villagers & populate cross-map NPC pathfinding routes.
+            SpawnVillagersAndRoutes();
+
+            // 5. Place host on a safe walkable tile on Farm and enter multiplayerServer mode.
+            Point hostSpot = GetSafeSpawnPoint(farm);
+            host.currentLocation = farm;
+            host.Position = new Vector2(hostSpot.X * 64f, hostSpot.Y * 64f);
+            Game1.currentLocation = farm;
+
+            Game1.multiplayerMode = Game1.multiplayerServer;
+            Game1.setGameMode(Game1.playingGameMode);
+            Game1.netWorldState.Value.CurrentPlayerLimit = Math.Max(mp.playerLimit, worldConfig.MaxFarmhands);
+            Game1.netWorldState.Value.HighestPlayerLimit = Math.Max(Game1.netWorldState.Value.HighestPlayerLimit, worldConfig.MaxFarmhands);
+            Game1.netWorldState.Value.UpdateFromGame1();
+
+            // 6. Load existing save if selected; otherwise finalize new world.
+            string? saveToLoad = SaveManager.ResolveSaveFileToLoad(selectedWorldFolder);
+            if (saveToLoad != null && SaveManager.LoadWorldSave(saveToLoad))
+            {
+                // SaveManager restored calendar, locations, team, world state, and farmhands.
+            }
+            else
+            {
+                SaveManager.ActiveWorldFolder = SaveManager.CurrentSaveFolderName;
+                Game1.updateCellarAssignments();
+                Console.WriteLine($"[World] Created fresh world '{SaveManager.ActiveWorldFolder}': " +
+                                  $"seed={Game1.uniqueIDForThisGame}, cabins={CountCabins(farm)}, " +
+                                  $"preallocatedFarmhands={Game1.netWorldState.Value.farmhandData.Count()}, " +
+                                  $"DaysPlayed={Game1.stats.DaysPlayed}.");
+            }
+
+            // Ensure there are enough cabins/unclaimed farmhand slots up to configured StartingCabins/MaxFarmhands
+            EnsureUnclaimedSlotsForEmptyCabins(farm);
+
+            // Load today's villager schedules so NPCs walk their daily routes immediately.
+            InitializeVillagerSchedulesForToday();
+
+            Game1.serverHost.MarkClean();
+            Game1.player.teamRoot.MarkClean();
+            Game1.netWorldState.MarkClean();
+
+            LogWorldSnapshot("startup", force: true);
+        }
+
+        /// <summary>
+        /// Ensures every empty cabin on the farm has an unclaimed farmhand registered in
+        /// <c>netWorldState.farmhandData</c> (for example if a player built an extra cabin or
+        /// deleted a character).
+        /// </summary>
+        public static void EnsureUnclaimedSlotsForEmptyCabins(Farm? farm = null)
+        {
+            farm ??= Game1.getFarm();
+            if (farm == null)
+                return;
+
+            foreach (Building building in farm.buildings)
+            {
+                if (building.GetIndoors() is Cabin cabin && !cabin.HasOwner)
+                {
+                    cabin.CreateFarmhand();
+                }
+            }
+        }
+
+        private static void SyncStarterGiftBoxesWithConfig(Farm farm, int parsnipCount)
+        {
+            if (parsnipCount == 15)
+                return;
+
+            foreach (Building building in farm.buildings)
+            {
+                if (building.GetIndoors() is not Cabin cabin)
+                    continue;
+
+                foreach (StardewValley.Object obj in cabin.objects.Values)
+                {
+                    if (obj is Chest chest && chest.giftbox.Value)
+                    {
+                        chest.Items.Clear();
+                        if (parsnipCount > 0)
+                            chest.Items.Add(ItemRegistry.Create("(O)472", parsnipCount));
+                    }
+                }
+            }
+        }
+
+        private static void SpawnVillagersAndRoutes()
+        {
+            try
+            {
+                Game1.AddNPCs();
+                int count = Game1.locations.Sum(l => l?.characters?.Count ?? 0);
+                Console.WriteLine($"[NPC] Spawned {count} villager(s) across {Game1.locations.Count} locations.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NPC][WARN] AddNPCs failed: {ex.Message}");
+            }
+
+            try
+            {
+                WarpPathfindingCache.PopulateCache();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NPC][WARN] WarpPathfindingCache.PopulateCache failed: {ex.Message}");
+            }
+        }
+
+        public static void InitializeVillagerSchedulesForToday()
+        {
+            bool prevNewDay = Game1.newDay;
+            try
+            {
+                Game1.newDay = true;
+                foreach (GameLocation loc in Game1.locations)
+                {
+                    if (loc == null) continue;
+                    try { loc.ResetCharacterDialogues(); } catch { }
+                }
+
+                foreach (NPC npc in Utility.getAllCharacters())
+                {
+                    if (npc == null) continue;
+                    try
+                    {
+                        if (npc.IsVillager)
+                        {
+                            npc.islandScheduleName.Value = null;
+                            npc.currentScheduleDelay = 0f;
+                        }
+                        npc.dayUpdate(Game1.dayOfMonth);
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                Game1.newDay = prevNewDay;
+            }
+        }
+
+        public static Point GetSafeSpawnPoint(GameLocation location)
+        {
+            try
+            {
+                Point entry = location is FarmHouse house
+                    ? house.getEntryLocation()
+                    : GetMainFarmhousePorch(location) ?? new Point(64, 15);
+
+                if (IsWalkableTile(location, entry.X, entry.Y))
+                    return entry;
+
+                for (int radius = 1; radius <= 8; radius++)
+                {
+                    for (int dx = -radius; dx <= radius; dx++)
+                    {
+                        for (int dy = -radius; dy <= radius; dy++)
+                        {
+                            if (Math.Abs(dx) != radius && Math.Abs(dy) != radius)
+                                continue;
+                            if (IsWalkableTile(location, entry.X + dx, entry.Y + dy))
+                                return new Point(entry.X + dx, entry.Y + dy);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return new Point(64, 15);
+        }
+
+        private static Point? GetMainFarmhousePorch(GameLocation location)
+        {
+            foreach (Building building in location.buildings)
+            {
+                if (!building.isCabin && building.GetIndoors() is FarmHouse)
+                    return building.getPorchStandingSpot();
+            }
+            return null;
+        }
+
+        private static bool IsWalkableTile(GameLocation location, int x, int y)
+        {
+            try
+            {
+                if (x < 1 || y < 1 || x >= location.Map.Layers[0].LayerWidth - 1 || y >= location.Map.Layers[0].LayerHeight - 1)
+                    return false;
+                if (!location.isTilePassable(new Location(x, y), Game1.viewport))
+                    return false;
+                if (location.Objects.ContainsKey(new Vector2(x, y)))
+                    return false;
+                if (location.getBuildingAt(new Vector2(x, y)) != null)
+                    return false;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static int CountCabins(Farm farm) =>
+            farm.buildings.Count(b => b.GetIndoors() is Cabin);
+
+        public static void LogWorldSnapshot(string tag, bool force = false)
+        {
+            try
+            {
+                Farm? farm = Game1.getFarm();
+                if (farm == null)
+                    return;
+
+                var parts = new List<string> { DescribeLocation(farm) };
+                if (Game1.getLocationFromName("FarmHouse") is FarmHouse mainHouse)
+                    parts.Add(DescribeLocation(mainHouse));
+
+                foreach (Building b in farm.buildings)
+                {
+                    if (b.GetIndoors() is Cabin cabin)
+                        parts.Add(DescribeLocation(cabin));
+                }
+
+                string snap = string.Join(" | ", parts);
+                if (!force && snap == _lastSnapshot)
+                    return;
+
+                _lastSnapshot = snap;
+                Console.WriteLine($"[WorldSnap:{tag}] {snap}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[WorldSnap:{tag}][WARN] {ex.Message}");
+            }
+        }
+
+        private static string DescribeLocation(GameLocation loc)
+        {
+            int crops = loc.terrainFeatures.Values.OfType<HoeDirt>().Count(d => d.crop != null);
+            return $"{loc.NameOrUniqueName}({loc.GetType().Name}) obj={loc.objects.Count()} terr={loc.terrainFeatures.Count()} crops={crops} bld={loc.buildings.Count} furn={loc.furniture.Count}";
+        }
+    }
+}

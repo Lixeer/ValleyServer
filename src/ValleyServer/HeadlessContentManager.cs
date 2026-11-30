@@ -1,17 +1,42 @@
 #pragma warning disable SYSLIB0050
 
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
+using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
 
 namespace HeadlessServer
 {
     public class HeadlessContentManager : LocalizedContentManager
     {
+        private static readonly FieldInfo TextureWidthField =
+            typeof(Texture2D).GetField("width", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingFieldException(typeof(Texture2D).FullName, "width");
+
+        private static readonly FieldInfo TextureHeightField =
+            typeof(Texture2D).GetField("height", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingFieldException(typeof(Texture2D).FullName, "height");
+
+        private static readonly Type? LzxDecoderStreamType =
+            typeof(ContentManager).Assembly.GetType("MonoGame.Framework.Utilities.LzxDecoderStream");
+
+        private static readonly Type? Lz4DecoderStreamType =
+            typeof(ContentManager).Assembly.GetType("MonoGame.Framework.Utilities.Lz4DecoderStream");
+
+        private static readonly ConcurrentDictionary<string, Point> DimensionCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly ConcurrentDictionary<string, Texture2D> TextureCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private static bool _loggedResolvedPath;
+
         public static string ResolvedContentRoot { get; private set; } = "";
 
         public HeadlessContentManager(IServiceProvider serviceProvider, string rootDirectory)
@@ -54,7 +79,11 @@ namespace HeadlessServer
                 Console.WriteLine("[HeadlessContentManager] Content not found. Set Paths.ContentPath in config.json (or VALLEY_CONTENT_PATH), or install Content beside the server.");
             }
 
-            Console.WriteLine($"[HeadlessContentManager] Content path resolved to: {_CachedContentRoot}");
+            if (!_loggedResolvedPath)
+            {
+                _loggedResolvedPath = true;
+                Console.WriteLine($"[HeadlessContentManager] Content path resolved to: {_CachedContentRoot}");
+            }
         }
 
         public override LocalizedContentManager CreateTemporary()
@@ -102,65 +131,162 @@ namespace HeadlessServer
             return File.OpenRead(ResolveAssetPath(assetName));
         }
 
-        private static T CreateHeadlessAsset<T>()
+        private Texture2D GetOrCreateHeadlessTexture(string? assetName)
         {
-            object asset = FormatterServices.GetUninitializedObject(typeof(T));
-            if (asset is Microsoft.Xna.Framework.Graphics.Texture2D texture)
-            {
-                // Texture2D.Bounds is queried by gameplay objects (e.g. Bush) even
-                // when nothing is rendered. Give the inert texture valid dimensions.
-                typeof(Microsoft.Xna.Framework.Graphics.Texture2D).GetField("width", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(texture, 1280);
-                typeof(Microsoft.Xna.Framework.Graphics.Texture2D).GetField("height", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(texture, 1280);
-            }
-            return (T)asset;
+            string normalizedKey = string.IsNullOrWhiteSpace(assetName) ? "__null__" : NormalizeAssetKey(assetName);
+            if (TextureCache.TryGetValue(normalizedKey, out Texture2D? cached))
+                return cached;
+
+            Point dims = string.IsNullOrWhiteSpace(assetName)
+                ? new Point(1280, 1280)
+                : DimensionCache.GetOrAdd(normalizedKey, _ => ReadXnbTextureDimensions(assetName));
+            var texture = (Texture2D)FormatterServices.GetUninitializedObject(typeof(Texture2D));
+            TextureWidthField.SetValue(texture, dims.X);
+            TextureHeightField.SetValue(texture, dims.Y);
+            texture.Name = assetName ?? "";
+            return TextureCache.GetOrAdd(normalizedKey, texture);
         }
+
+        /// <summary>
+        /// Reads the exact pixel <c>(Width, Height)</c> from a MonoGame XNB <c>Texture2D</c> header
+        /// without touching a GPU <see cref="GraphicsDevice"/> or decoding megabytes of pixel data.
+        /// Crucial because Stardew Valley computes <c>Furniture.sourceRect</c> and tilesheet grids
+        /// on the server using <c>spriteIndex * 16 % texture.Width</c> and syncs those rectangles
+        /// over <c>Netcode</c> to all clients!
+        /// </summary>
+        private Point ReadXnbTextureDimensions(string assetName)
+        {
+            try
+            {
+                string fullPath = ResolveAssetPath(assetName);
+                if (!File.Exists(fullPath))
+                    return new Point(1280, 1280);
+
+                using var fs = File.OpenRead(fullPath);
+                using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: true);
+
+                // XNB magic ('X', 'N', 'B'), target platform, format version (5), flags, fileSize
+                if (fs.Length < 14 ||
+                    br.ReadByte() != 'X' ||
+                    br.ReadByte() != 'N' ||
+                    br.ReadByte() != 'B')
+                {
+                    return new Point(1280, 1280);
+                }
+
+                _ = br.ReadByte(); // platform
+                _ = br.ReadByte(); // version
+                byte flags = br.ReadByte();
+                int fileSize = br.ReadInt32();
+
+                Stream payloadStream = fs;
+                bool ownsPayloadStream = false;
+                if ((flags & 0x80) != 0 && LzxDecoderStreamType != null)
+                {
+                    int decompressedSize = br.ReadInt32();
+                    int compressedSize = Math.Max(0, fileSize - 14);
+                    payloadStream = (Stream)Activator.CreateInstance(
+                        LzxDecoderStreamType,
+                        new object[] { fs, decompressedSize, compressedSize })!;
+                    ownsPayloadStream = true;
+                }
+                else if ((flags & 0x40) != 0 && Lz4DecoderStreamType != null)
+                {
+                    _ = br.ReadInt32(); // decompressedSize
+                    long compressedSize = Math.Max(0, fileSize - 14);
+                    payloadStream = (Stream)Activator.CreateInstance(
+                        Lz4DecoderStreamType,
+                        new object[] { fs, compressedSize })!;
+                    ownsPayloadStream = true;
+                }
+
+                try
+                {
+                    using var pr = new BinaryReader(payloadStream, Encoding.UTF8, leaveOpen: true);
+                    int readerCount = pr.Read7BitEncodedInt();
+                    var readerNames = new string[readerCount];
+                    for (int i = 0; i < readerCount; i++)
+                    {
+                        readerNames[i] = pr.ReadString();
+                        _ = pr.ReadInt32(); // reader version
+                    }
+
+                    _ = pr.Read7BitEncodedInt(); // sharedResourceCount
+                    int primaryTypeIndex = pr.Read7BitEncodedInt();
+                    if (primaryTypeIndex >= 1 &&
+                        primaryTypeIndex <= readerCount &&
+                        readerNames[primaryTypeIndex - 1].Contains("Texture2DReader", StringComparison.Ordinal))
+                    {
+                        _ = pr.ReadInt32(); // SurfaceFormat
+                        int width = pr.ReadInt32();
+                        int height = pr.ReadInt32();
+                        if (width > 0 && height > 0)
+                            return new Point(width, height);
+                    }
+                }
+                finally
+                {
+                    if (ownsPayloadStream)
+                        payloadStream.Dispose();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Content][WARN] Failed to read XNB dimensions for '{assetName}': {ex.Message}");
+            }
+
+            return new Point(1280, 1280);
+        }
+
+        private static string NormalizeAssetKey(string assetName) =>
+            assetName.Replace('\\', '/').TrimStart('/');
 
         public override T Load<T>(string assetName)
         {
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.Texture2D))
+            if (typeof(T) == typeof(Texture2D))
             {
-                return CreateHeadlessAsset<T>();
+                return (T)(object)GetOrCreateHeadlessTexture(assetName);
             }
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.SpriteFont))
+            if (typeof(T) == typeof(SpriteFont))
             {
-                return (T)(object)FormatterServices.GetUninitializedObject(typeof(Microsoft.Xna.Framework.Graphics.SpriteFont));
+                return (T)(object)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
             }
             return base.Load<T>(assetName);
         }
 
         public override T Load<T>(string assetName, LanguageCode language)
         {
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.Texture2D))
+            if (typeof(T) == typeof(Texture2D))
             {
-                return CreateHeadlessAsset<T>();
+                return (T)(object)GetOrCreateHeadlessTexture(assetName);
             }
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.SpriteFont))
+            if (typeof(T) == typeof(SpriteFont))
             {
-                return (T)(object)FormatterServices.GetUninitializedObject(typeof(Microsoft.Xna.Framework.Graphics.SpriteFont));
+                return (T)(object)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
             }
             return base.Load<T>(assetName, language);
         }
 
         public override T LoadImpl<T>(string baseAssetName, string localizedAssetName, LanguageCode languageCode)
         {
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.Texture2D))
+            if (typeof(T) == typeof(Texture2D))
             {
-                return CreateHeadlessAsset<T>();
+                string target = !string.IsNullOrWhiteSpace(localizedAssetName) && File.Exists(ResolveAssetPath(localizedAssetName))
+                    ? localizedAssetName
+                    : baseAssetName;
+                return (T)(object)GetOrCreateHeadlessTexture(target);
             }
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.SpriteFont))
+            if (typeof(T) == typeof(SpriteFont))
             {
-                return (T)(object)FormatterServices.GetUninitializedObject(typeof(Microsoft.Xna.Framework.Graphics.SpriteFont));
+                return (T)(object)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
             }
             return base.LoadImpl<T>(baseAssetName, localizedAssetName, languageCode);
         }
 
         public override bool DoesAssetExist<T>(string assetName)
         {
-            if (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.Texture2D) ||
-                typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.SpriteFont))
-            {
-                return true;
-            }
+            if (string.IsNullOrWhiteSpace(assetName))
+                return false;
 
             try
             {
@@ -177,7 +303,7 @@ namespace HeadlessServer
             {
                 return File.Exists(ResolveAssetPath(assetName));
             }
-            catch (ContentLoadException)
+            catch
             {
                 return false;
             }
