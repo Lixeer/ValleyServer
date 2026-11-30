@@ -28,20 +28,36 @@ namespace HeadlessServer
             public int DayOfMonth { get; init; }
             public long SizeBytes { get; init; }
 
-            public string Calendar => Year > 0 ? $"第{Year}年{SeasonName(Season)}{DayOfMonth}日" : "";
+            public string Calendar => Year > 0 ? $"Y{Year} {SeasonName(Season)} {DayOfMonth}" : "";
 
             private static string SeasonName(string season) => season switch
             {
-                "spring" => "春",
-                "summer" => "夏",
-                "fall" => "秋",
-                "winter" => "冬",
+                "spring" => "Spring",
+                "summer" => "Summer",
+                "fall" => "Fall",
+                "winter" => "Winter",
                 _ => season
             };
 
             public string Describe() =>
                 $"{FolderName}  {FarmName} - {HostName}  {Calendar}  {WrittenUtc.ToLocalTime():yyyy-MM-dd HH:mm}  {SizeBytes / 1024} KB";
         }
+
+        /// <summary>Column titles shared by the startup picker and the <c>saves</c> command.</summary>
+        public static readonly string[] TableHeaders = { "#", "Folder", "Farm", "Host", "Date", "Last saved", "Size", "" };
+
+        /// <summary>Renders one save as a table row; <paramref name="marker"/> fills the trailing column.</summary>
+        public static string[] TableRow(SaveInfo save, int index, string marker) => new[]
+        {
+            Style.Paint(index.ToString(), Style.Bold, Style.Cyan),
+            Style.Paint(save.FolderName, Style.BrightWhite),
+            save.FarmName,
+            save.HostName,
+            save.Calendar,
+            Style.Paint(save.WrittenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), Style.Gray),
+            Style.Paint($"{save.SizeBytes / 1024} KB", Style.Gray),
+            marker
+        };
 
         public static List<SaveInfo> ListSaves()
         {
@@ -64,7 +80,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Save] Could not list saves: {ex.Message}");
+                Log.Warn("Save", $"Could not list saves: {ex.Message}");
             }
 
             return saves.OrderByDescending(s => s.WrittenUtc).ToList();
@@ -114,7 +130,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Save][WARN] Could not read SaveGameInfo for {folderName}: {ex.Message}");
+                Log.Warn("Save", $"Could not read SaveGameInfo for {folderName}: {ex.Message}");
             }
 
             return info;
@@ -179,7 +195,7 @@ namespace HeadlessServer
             if (choice.Equals(NewWorldChoice, StringComparison.OrdinalIgnoreCase))
             {
                 config.Paths.WorldSave = NewWorldChoice;
-                Console.WriteLine($"[Save] Starting a NEW world (chosen by {source}).");
+                Log.Info("Save", $"Starting a NEW world (chosen by {source}).");
             }
             else
             {
@@ -187,7 +203,7 @@ namespace HeadlessServer
                 if (match != null)
                 {
                     config.Paths.WorldSave = match.FolderName;
-                    Console.WriteLine($"[Save] Selected world '{match.FolderName}' ({match.Calendar}) from {source}.");
+                    Log.Info("Save", $"Selected world '{match.FolderName}' ({match.Calendar}) from {source}.");
                 }
                 else
                 {
@@ -195,12 +211,12 @@ namespace HeadlessServer
                     if (newest != null)
                     {
                         config.Paths.WorldSave = newest.FolderName;
-                        Console.WriteLine($"[Save][WARN] '{choice}' not found ({source}); falling back to newest save '{newest.FolderName}'.");
+                        Log.Warn("Save", $"'{choice}' not found ({source}); falling back to newest save '{newest.FolderName}'.");
                     }
                     else
                     {
                         config.Paths.WorldSave = NewWorldChoice;
-                        Console.WriteLine($"[Save] No existing saves in {config.Paths.ResolveSavesRoot()}; starting a new world.");
+                        Log.Info("Save", $"No existing saves in {config.Paths.ResolveSavesRoot()}; starting a new world.");
                     }
                 }
             }
@@ -227,31 +243,35 @@ namespace HeadlessServer
 
         private static void PrintSaves(List<SaveInfo> saves, string configured)
         {
-            Console.WriteLine();
-            Console.WriteLine("========== 选择世界 ==========");
-            Console.WriteLine($"  存档目录：{ServerConfig.Current.Paths.ResolveSavesRoot()}");
+            ConsoleUi.Heading("Select a world", $"({saves.Count} found)");
+            ConsoleUi.Field("Directory", ServerConfig.Current.Paths.ResolveSavesRoot());
+            ConsoleUi.Line();
+
             if (saves.Count == 0)
             {
-                Console.WriteLine("  当前存档目录还没有世界。");
+                ConsoleUi.Hint("No worlds in the saves directory yet.");
             }
             else
             {
-                for (int i = 0; i < saves.Count; i++)
+                ConsoleUi.Table(TableHeaders, saves.Select((s, i) =>
                 {
-                    string marker = string.Equals(saves[i].FolderName, configured, StringComparison.OrdinalIgnoreCase) ? "  <= 上次选择" : "";
-                    Console.WriteLine($"  [{i + 1}] {saves[i].Describe()}{marker}");
-                }
+                    bool last = string.Equals(s.FolderName, configured, StringComparison.OrdinalIgnoreCase);
+                    return (IReadOnlyList<string>)TableRow(s, i + 1, last ? Style.Paint("◀ last used", Style.BrightGreen) : "");
+                }).ToList());
             }
-            Console.WriteLine("  [n] 新建世界");
-            Console.WriteLine("  直接回车 = 使用上次选择；也可输入序号或完整存档目录名。");
-            Console.WriteLine("==============================");
+
+            ConsoleUi.Line();
+            ConsoleUi.Line(Style.Paint("n", Style.Bold, Style.Cyan) + "   Create a new world");
+            ConsoleUi.Line();
+            ConsoleUi.Hint("Press Enter to use the last world, or type a number / folder name.");
+            ConsoleUi.Line();
         }
 
         private static string? Prompt(List<SaveInfo> saves, string configured)
         {
             for (int attempt = 0; attempt < 20; attempt++)
             {
-                Console.Write("请选择世界 > ");
+                Terminal.Write("  " + Style.Paint("?", Style.Bold, Style.Green) + " " + Style.Paint("World", Style.Bold) + Style.Paint(" › ", Style.Gray));
                 string? line;
                 try { line = Console.ReadLine(); }
                 catch { return null; }
@@ -265,7 +285,7 @@ namespace HeadlessServer
 
                 if (text.Equals("n", StringComparison.OrdinalIgnoreCase)
                     || text.Equals(NewWorldChoice, StringComparison.OrdinalIgnoreCase)
-                    || text is "新建" or "0")
+                    || text == "0")
                     return NewWorldChoice;
 
                 if (int.TryParse(text, out int index) && index >= 1 && index <= saves.Count)
@@ -278,7 +298,7 @@ namespace HeadlessServer
                 if (saves.Count == 0)
                     return text;
 
-                Console.WriteLine($"  无效输入：{text}（请输入序号、n，或直接回车）");
+                Terminal.WriteLine("    " + Style.Paint($"✗ Invalid choice '{text}'. Enter a number, 'n', or press Enter.", Style.Yellow));
             }
 
             return null;

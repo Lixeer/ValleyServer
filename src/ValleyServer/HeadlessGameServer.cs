@@ -138,7 +138,7 @@ namespace HeadlessServer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[Net][ERROR] Error handling {inc.MessageType} from {inc.SenderEndPoint}: {ex}");
+                    Log.Error("Net", $"Error handling {inc.MessageType} from {inc.SenderEndPoint}", ex);
                 }
                 finally
                 {
@@ -214,7 +214,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Net][WARN] Error stopping Lidgren server: {ex.Message}");
+                Log.Warn("Net", $"Error stopping Lidgren server: {ex.Message}");
             }
             finally
             {
@@ -341,7 +341,7 @@ namespace HeadlessServer
 
             if (status == NetConnectionStatus.Connected)
             {
-                Console.WriteLine($"[Net] Connection established from {inc.SenderEndPoint}.");
+                Log.Info("Net", $"Connection established from {inc.SenderEndPoint}.");
                 SendAvailableFarmhandsToConnection(conn);
             }
             else if (status is NetConnectionStatus.Disconnecting or NetConnectionStatus.Disconnected)
@@ -455,7 +455,7 @@ namespace HeadlessServer
                 else
                 {
                     // Drop unauthenticated or mismatched-FarmerID packets cleanly.
-                    Console.WriteLine($"[Net][WARN] Dropped unauthenticated packet type={incomingMsg.MessageType} farmer={incomingMsg.FarmerID} from {inc.SenderEndPoint}.");
+                    Log.Warn("Net", $"Dropped unauthenticated packet type={incomingMsg.MessageType} farmer={incomingMsg.FarmerID} from {inc.SenderEndPoint}.");
                 }
             }
         }
@@ -475,14 +475,14 @@ namespace HeadlessServer
             long id = joiningFarmer.UniqueMultiplayerID;
             if (!isGameAvailable())
             {
-                Console.WriteLine($"[Join] Postponing join for {id}: world is currently busy (overnight/event).");
+                Log.Info("Join", $"Postponing join for {id}: world is currently busy (overnight/event).");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
 
             if (_peersByFarmer.Count >= ServerConfig.Current.World.MaxFarmhands)
             {
-                Console.WriteLine($"[Join] Rejecting join for {id}: server is at MaxFarmhands ({ServerConfig.Current.World.MaxFarmhands}).");
+                Log.Warn("Join", $"Rejecting join for {id}: server is at MaxFarmhands ({ServerConfig.Current.World.MaxFarmhands}).");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
@@ -493,21 +493,21 @@ namespace HeadlessServer
                          || id == Game1.player.UniqueMultiplayerID;
             if (inUse)
             {
-                Console.WriteLine($"[Join] Rejecting join for farmhand {id}: already claimed by another active player. Refreshing slot list.");
+                Log.Warn("Join", $"Rejecting join for farmhand {id}: already claimed by another active player. Refreshing slot list.");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
 
             if (!Game1.netWorldState.Value.farmhandData.ContainsKey(id))
             {
-                Console.WriteLine($"[Join] Rejecting unknown farmhand ID {id} (not in world farmhandData).");
+                Log.Warn("Join", $"Rejecting unknown farmhand ID {id} (not in world farmhandData).");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
 
             if (!EnsureValidCabinAssignment(joiningFarmer))
             {
-                Console.WriteLine($"[Join] Rejecting farmhand {id}: no available cabin to assign.");
+                Log.Warn("Join", $"Rejecting farmhand {id}: no available cabin to assign.");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
@@ -557,7 +557,7 @@ namespace HeadlessServer
             if (wasServerIdle)
                 SimulationLoop.NotifyFirstPlayerJoined();
 
-            Console.WriteLine($"[Join] Approved farmhand '{joiningFarmer.Name}' ({id}) at home='{joiningFarmer.homeLocation.Value}' (active={_peersByFarmer.Count}).");
+            Log.Info("Join", $"Approved farmhand '{joiningFarmer.Name}' ({id}) at home='{joiningFarmer.homeLocation.Value}' (active={_peersByFarmer.Count}).");
         }
 
         private void ProcessAuthenticatedClientMessage(IncomingMessage message)
@@ -668,12 +668,12 @@ namespace HeadlessServer
             string senderName = message.SourceFarmer?.Name ?? message.FarmerID.ToString();
             if (recipient == Multiplayer.AllPlayers)
             {
-                Console.WriteLine($"[Chat] <{senderName}> {chatText}");
+                Log.Info("Chat", $"<{senderName}> {chatText}");
                 mp.processIncomingMessage(message);
             }
             else
             {
-                Console.WriteLine($"[Chat][Whisper -> {recipient}] <{senderName}> {chatText}");
+                Log.Info("Chat", $"[Whisper -> {recipient}] <{senderName}> {chatText}");
                 if (recipient == Game1.player.UniqueMultiplayerID)
                     mp.processIncomingMessage(message);
             }
@@ -717,7 +717,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Net][WARN] playerDisconnected({farmerId}) threw: {ex.Message}");
+                Log.Warn("Net", $"playerDisconnected({farmerId}) threw: {ex.Message}");
             }
 
             if (disconnectedFarmer != null)
@@ -730,7 +730,7 @@ namespace HeadlessServer
                 }
             }
 
-            Console.WriteLine($"[Net] Player '{disconnectedFarmer?.Name ?? "?"}' ({farmerId}) disconnected ({reason}). Active={_peersByFarmer.Count}.");
+            Log.Info("Net", $"Player '{disconnectedFarmer?.Name ?? "?"}' ({farmerId}) disconnected ({reason}). Active={_peersByFarmer.Count}.");
             if (_peersByFarmer.Count == 0)
                 SimulationLoop.NotifyLastPlayerLeft();
         }
@@ -749,7 +749,7 @@ namespace HeadlessServer
                         SendLocation(peerId, loc, forceCurrent: false);
                 }
             }
-            Console.WriteLine($"[Resync] Re-sent canonical AlwaysActive locations to {_peersByFarmer.Count} peer(s) ({reason}).");
+            Log.Info("Resync", $"Re-sent canonical AlwaysActive locations to {_peersByFarmer.Count} peer(s) ({reason}).");
         }
 
         private void SendLocation(long peerId, GameLocation location, bool forceCurrent)

@@ -199,11 +199,11 @@ namespace HeadlessServer
             if (File.Exists(candidate))
             {
                 NativeLibrary.Load(candidate);
-                Console.WriteLine($"[Runtime] Loaded native LZ4 library: {candidate}");
+                Log.Debug("Runtime", $"Loaded native LZ4 library: {candidate}");
             }
             else
             {
-                Console.WriteLine($"[Runtime][WARN] {libName} not found beside server executable.");
+                Log.Warn("Runtime", $"{libName} not found beside server executable.");
             }
         }
 
@@ -218,7 +218,7 @@ namespace HeadlessServer
                 mpType.GetField("protocolVersionOverride", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
                     ?.SetValue(null, ProtocolVersion);
             }
-            Console.WriteLine($"[Runtime] Protocol version: {ProtocolVersion}");
+            Log.Info("Runtime", $"Protocol version: {ProtocolVersion}");
         }
 
         private static void BootstrapGameStaticState()
@@ -338,7 +338,7 @@ namespace HeadlessServer
             Game1.achievements = DataLoader.Achievements(Game1.content);
             Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
 
-            Console.WriteLine("[Runtime] Game data catalogs loaded.");
+            Log.Info("Runtime", "Game data catalogs loaded.");
         }
 
         private static void InitializeOptionsInputArrays(Options options)

@@ -32,13 +32,13 @@ namespace HeadlessServer
         public static void NotifyFirstPlayerJoined()
         {
             _discardNextElapsed = true;
-            Console.WriteLine($"[Clock] Resumed at {Game1.timeOfDay} (first player joined).");
+            Log.Info("Clock", $"Resumed at {Game1.timeOfDay} (first player joined).");
         }
 
         public static void NotifyLastPlayerLeft()
         {
             _clockAccumulatorMs = 0;
-            Console.WriteLine($"[Clock] Paused at {Game1.timeOfDay} (no active players online).");
+            Log.Info("Clock", $"Paused at {Game1.timeOfDay} (no active players online).");
         }
 
         public static void RunUntilShutdown(HeadlessGameServer gameServer, CancellationToken shutdownToken)
@@ -46,7 +46,7 @@ namespace HeadlessServer
             var stopwatch = Stopwatch.StartNew();
             long lastTickMs = stopwatch.ElapsedMilliseconds;
             _lastLoggedTimeOfDay = Game1.timeOfDay;
-            Console.WriteLine("[Clock] Paused: waiting for players to join.");
+            Log.Info("Clock", "Paused: waiting for players to join.");
 
             while (!shutdownToken.IsCancellationRequested)
             {
@@ -98,7 +98,7 @@ namespace HeadlessServer
 
             if (Game1.timeOfDay != _lastLoggedTimeOfDay)
             {
-                Console.WriteLine($"[Clock] Time advanced: {_lastLoggedTimeOfDay} -> {Game1.timeOfDay}");
+                Log.Debug("Clock", $"Time advanced: {_lastLoggedTimeOfDay} -> {Game1.timeOfDay}");
                 _lastLoggedTimeOfDay = Game1.timeOfDay;
             }
 
@@ -124,7 +124,7 @@ namespace HeadlessServer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[DedicatedServer][WARN] Tick error: {ex.Message}");
+                    Log.Warn("Tick", $"Tick error: {ex.Message}");
                 }
             }
 
@@ -181,7 +181,7 @@ namespace HeadlessServer
                     if (!_loggedTenMinErrors.TryGetValue(key, out string? prev) || prev != ex.Message)
                     {
                         _loggedTenMinErrors[key] = ex.Message;
-                        Console.WriteLine($"[TenMin][WARN] {key}: {ex.Message}");
+                        Log.Warn("Clock", $"{key}: {ex.Message}");
                     }
                 }
             }
@@ -209,7 +209,7 @@ namespace HeadlessServer
                     if (!_loggedLocationErrors.TryGetValue(key, out string? prev) || prev != ex.Message)
                     {
                         _loggedLocationErrors[key] = ex.Message;
-                        Console.WriteLine($"[LocationUpdate][WARN] {key}: {ex.Message}");
+                        Log.Warn("Location", $"{key}: {ex.Message}");
                     }
                 }
                 return true;
@@ -246,7 +246,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[HostWarp][WARN] Completing host warp to '{req.Name}' failed: {ex.Message}");
+                Log.Warn("HostWarp", $"Completing host warp to '{req.Name}' failed: {ex.Message}");
             }
             finally
             {

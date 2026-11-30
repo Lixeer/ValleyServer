@@ -122,7 +122,7 @@ namespace HeadlessServer
             {
                 SaveManager.ActiveWorldFolder = SaveManager.CurrentSaveFolderName;
                 Game1.updateCellarAssignments();
-                Console.WriteLine($"[World] Created fresh world '{SaveManager.ActiveWorldFolder}': " +
+                Log.Info("World", $"Created fresh world '{SaveManager.ActiveWorldFolder}': " +
                                   $"seed={Game1.uniqueIDForThisGame}, cabins={CountCabins(farm)}, " +
                                   $"preallocatedFarmhands={Game1.netWorldState.Value.farmhandData.Count()}, " +
                                   $"DaysPlayed={Game1.stats.DaysPlayed}.");
@@ -189,11 +189,11 @@ namespace HeadlessServer
             {
                 Game1.AddNPCs();
                 int count = Game1.locations.Sum(l => l?.characters?.Count ?? 0);
-                Console.WriteLine($"[NPC] Spawned {count} villager(s) across {Game1.locations.Count} locations.");
+                Log.Info("NPC", $"Spawned {count} villager(s) across {Game1.locations.Count} locations.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[NPC][WARN] AddNPCs failed: {ex.Message}");
+                Log.Warn("NPC", $"AddNPCs failed: {ex.Message}");
             }
 
             try
@@ -202,7 +202,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[NPC][WARN] WarpPathfindingCache.PopulateCache failed: {ex.Message}");
+                Log.Warn("NPC", $"WarpPathfindingCache.PopulateCache failed: {ex.Message}");
             }
         }
 
@@ -325,11 +325,12 @@ namespace HeadlessServer
                     return;
 
                 _lastSnapshot = snap;
-                Console.WriteLine($"[WorldSnap:{tag}] {snap}");
+                // Operator-requested snapshots are always shown; periodic ones are diagnostic noise.
+                Log.Write(force ? LogLevel.Info : LogLevel.Debug, "World", $"Snapshot ({tag}):\n  " + string.Join("\n  ", parts));
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[WorldSnap:{tag}][WARN] {ex.Message}");
+                Log.Warn("World", $"Snapshot ({tag}) failed: {ex.Message}");
             }
         }
 

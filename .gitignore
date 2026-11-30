@@ -5,4 +5,5 @@ obj/
 oneclick-script/content-game/
 src/ValleyServer/saved_farmhands/*.xml
 src/ValleyServer/Content/*
+src/ValleyClient/
 .artifacts

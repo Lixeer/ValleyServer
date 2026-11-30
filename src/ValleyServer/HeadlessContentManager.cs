@@ -76,13 +76,13 @@ namespace HeadlessServer
                 // location, but report the actionable configuration knob to the operator.
                 _CachedContentRoot = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content"));
                 ResolvedContentRoot = _CachedContentRoot;
-                Console.WriteLine("[HeadlessContentManager] Content not found. Set Paths.ContentPath in config.json (or VALLEY_CONTENT_PATH), or install Content beside the server.");
+                Log.Error("Content", "Content not found. Set Paths.ContentPath in config.json (or VALLEY_CONTENT_PATH), or install Content beside the server.");
             }
 
             if (!_loggedResolvedPath)
             {
                 _loggedResolvedPath = true;
-                Console.WriteLine($"[HeadlessContentManager] Content path resolved to: {_CachedContentRoot}");
+                Log.Info("Content", $"Content path resolved to: {_CachedContentRoot}");
             }
         }
 
@@ -232,7 +232,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Content][WARN] Failed to read XNB dimensions for '{assetName}': {ex.Message}");
+                Log.Warn("Content", $"Failed to read XNB dimensions for '{assetName}': {ex.Message}");
             }
 
             return new Point(1280, 1280);

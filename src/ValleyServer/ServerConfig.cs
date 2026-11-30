@@ -18,6 +18,16 @@ namespace HeadlessServer
         public WorldSection World { get; set; } = new WorldSection();
         public SimulationSection Simulation { get; set; } = new SimulationSection();
         public PathsSection Paths { get; set; } = new PathsSection();
+        public LoggingSection Logging { get; set; } = new LoggingSection();
+
+        public sealed class LoggingSection
+        {
+            /// <summary>
+            /// Lowest severity written to the console: Trace, Debug, Info, Warn, Error, Fatal or Off.
+            /// <c>--log-level</c>, <c>--verbose</c>, <c>--quiet</c> and <c>VALLEY_LOG_LEVEL</c> take precedence.
+            /// </summary>
+            public string MinimumLevel { get; set; } = "Info";
+        }
 
         public sealed class NetworkSection
         {

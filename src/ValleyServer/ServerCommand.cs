@@ -63,7 +63,7 @@ namespace HeadlessServer
             }
             if (Find(command.Name) != null)
             {
-                Console.WriteLine($"[Commands] '{command.Name}' is already registered; keeping the existing definition.");
+                Log.Warn("Commands", $"'{command.Name}' is already registered; keeping the existing definition.");
                 return;
             }
 
@@ -151,15 +151,30 @@ namespace HeadlessServer
         {
             if (commands.Count == 0)
             {
-                Console.WriteLine("[Commands] No commands are registered.");
+                Log.Warn("Commands", "No commands are registered.");
                 return;
             }
 
+            ConsoleUi.Heading("Commands", $"({commands.Count})");
             int width = commands.Max(command => command.Usage.Length);
-            Console.WriteLine($"[Commands] Available commands ({commands.Count}):");
             foreach (ServerCommand command in commands)
             {
-                Console.WriteLine($"[Commands]   {command.Usage.PadRight(width)}  {command.Description}");
+                string aliases = command.Aliases.Count > 0
+                    ? Style.Paint($"  (alias: {string.Join(", ", command.Aliases)})", Style.Gray)
+                    : "";
+                ConsoleUi.Line(Style.Paint(command.Usage.PadRight(width), Style.Bold, Style.Cyan) + "   " + command.Description + aliases);
+            }
+            ConsoleUi.Line();
+        }
+
+        /// <summary>Every primary name and alias, for Tab completion.</summary>
+        public IEnumerable<string> AllNames()
+        {
+            foreach (ServerCommand command in commands.ToArray())
+            {
+                yield return command.Name;
+                foreach (string alias in command.Aliases)
+                    yield return alias;
             }
         }
     }

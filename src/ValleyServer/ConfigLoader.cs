@@ -32,6 +32,7 @@ namespace HeadlessServer
             Normalize(config);
             Validate(config);
             ServerConfig.Current = config;
+            Log.ConfigureFromConfig(config.Logging.MinimumLevel);
             LogEffectiveConfig(config);
             return config;
         }
@@ -45,7 +46,7 @@ namespace HeadlessServer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Config][WARN] Could not write {ConfigPath}: {ex.Message}");
+                Log.Warn("Config", $"Could not write {ConfigPath}: {ex.Message}");
                 return false;
             }
         }
@@ -58,11 +59,11 @@ namespace HeadlessServer
                 try
                 {
                     File.WriteAllText(path, JsonSerializer.Serialize(defaults, WriteOptions));
-                    Console.WriteLine($"[Config] Wrote default configuration to {path}");
+                    Log.Info("Config", $"Wrote default configuration to {path}");
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[Config] Could not write default configuration to {path}: {ex.Message}");
+                    Log.Warn("Config", $"Could not write default configuration to {path}: {ex.Message}");
                 }
                 return defaults;
             }
@@ -73,16 +74,16 @@ namespace HeadlessServer
                 ServerConfig? loaded = JsonSerializer.Deserialize<ServerConfig>(json, ReadOptions);
                 if (loaded == null)
                 {
-                    Console.WriteLine($"[Config] {path} contained no configuration object; using defaults.");
+                    Log.Warn("Config", $"{path} contained no configuration object; using defaults.");
                     return new ServerConfig();
                 }
-                Console.WriteLine($"[Config] Loaded configuration from {path}");
+                Log.Info("Config", $"Loaded configuration from {path}");
                 return loaded;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Config] Failed to read {path}: {ex.Message}");
-                Console.WriteLine("[Config] Using built-in defaults; fix the file and restart to apply it.");
+                Log.Error("Config", $"Failed to read {path}: {ex.Message}");
+                Log.Warn("Config", "Using built-in defaults; fix the file and restart to apply it.");
                 return new ServerConfig();
             }
         }
@@ -107,7 +108,7 @@ namespace HeadlessServer
                     if (int.TryParse(args[i + 1], out int port) && port is >= 1024 and <= 65535)
                         config.Network.Port = port;
                     else
-                        Console.WriteLine($"[Config] Ignoring invalid --port '{args[i + 1]}'; keeping {config.Network.Port}.");
+                        Log.Warn("Config", $"Ignoring invalid --port '{args[i + 1]}'; keeping {config.Network.Port}.");
                 }
                 else if (string.Equals(args[i], "--saves-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
@@ -122,6 +123,7 @@ namespace HeadlessServer
             config.World ??= new ServerConfig.WorldSection();
             config.Simulation ??= new ServerConfig.SimulationSection();
             config.Paths ??= new ServerConfig.PathsSection();
+            config.Logging ??= new ServerConfig.LoggingSection();
 
             config.World.FarmName = config.World.FarmName?.Trim() ?? "";
             config.World.HostName = config.World.HostName?.Trim() ?? "";
@@ -157,7 +159,7 @@ namespace HeadlessServer
         {
             if (value < min || value > max)
             {
-                Console.WriteLine($"[Config] {key} = {value} is outside [{min}, {max}]; using {fallback}.");
+                Log.Warn("Config", $"{key} = {value} is outside [{min}, {max}]; using {fallback}.");
                 return fallback;
             }
             return value;
@@ -167,7 +169,7 @@ namespace HeadlessServer
         {
             if (float.IsNaN(value) || value < min || value > max)
             {
-                Console.WriteLine($"[Config] {key} = {value} is outside [{min}, {max}]; using {fallback}.");
+                Log.Warn("Config", $"{key} = {value} is outside [{min}, {max}]; using {fallback}.");
                 return fallback;
             }
             return value;
@@ -177,7 +179,7 @@ namespace HeadlessServer
         {
             if (string.IsNullOrWhiteSpace(value))
             {
-                Console.WriteLine($"[Config] {key} is empty; using \"{fallback}\".");
+                Log.Warn("Config", $"{key} is empty; using \"{fallback}\".");
                 return fallback;
             }
             return value;
@@ -189,13 +191,14 @@ namespace HeadlessServer
             ServerConfig.WorldSection world = config.World;
             string contentPath = string.IsNullOrWhiteSpace(config.Paths.ContentPath) ? "(auto)" : config.Paths.ContentPath;
 
-            Console.WriteLine("[Config] Effective configuration:");
-            Console.WriteLine($"[Config]   Network.Port={network.Port} MaxConnections={network.MaxConnections} " +
+            Log.Info("Config", "Effective configuration:");
+            Log.Info("Config", $"  Network     Port={network.Port} MaxConnections={network.MaxConnections} " +
                               $"Timeout={network.ConnectionTimeoutSeconds}s Ping={network.PingIntervalSeconds}s MTU={network.MaximumTransmissionUnit}");
-            Console.WriteLine($"[Config]   World.FarmType={world.FarmType} FarmName={world.FarmName} HostName={world.HostName} " +
+            Log.Info("Config", $"  World       FarmType={world.FarmType} FarmName={world.FarmName} HostName={world.HostName} " +
                               $"Seed={world.Seed} StartingCabins={world.StartingCabins} MaxFarmhands={world.MaxFarmhands}");
-            Console.WriteLine($"[Config]   Simulation.MillisecondsPerTenMinutes={config.Simulation.MillisecondsPerTenMinutes}");
-            Console.WriteLine($"[Config]   Paths.ContentPath={contentPath} SavesDirectory={config.Paths.ResolveSavesRoot()}");
+            Log.Info("Config", $"  Simulation  MillisecondsPerTenMinutes={config.Simulation.MillisecondsPerTenMinutes}");
+            Log.Info("Config", $"  Paths       ContentPath={contentPath} SavesDirectory={config.Paths.ResolveSavesRoot()}");
+            Log.Info("Config", $"  Logging     MinimumLevel={Log.MinimumLevel}{(Log.LevelLockedByOverride ? " (override)" : "")}");
         }
     }
 }

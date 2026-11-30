@@ -37,10 +37,11 @@ namespace HeadlessServer
                 description: "Write the world save now and report its path.",
                 handler: _ =>
                 {
-                    Console.WriteLine("[Commands] Saving world...");
-                    Console.WriteLine(SaveManager.WriteWorldSave()
-                        ? $"[Commands] Save finished: {SaveManager.CurrentSaveFilePath}"
-                        : "[Commands][ERROR] Save failed; see [Save] logs above.");
+                    Log.Info("Commands", "Saving world...");
+                    if (SaveManager.WriteWorldSave())
+                        Log.Info("Commands", $"Save finished: {SaveManager.CurrentSaveFilePath}");
+                    else
+                        Log.Error("Commands", "Save failed; see the Save entries above.");
                 }));
 
             CommandRegistry.Register(new ServerCommand(
@@ -56,6 +57,13 @@ namespace HeadlessServer
                 handler: _ => gameServer.ResyncAlwaysActiveLocationsToAllPeers("command")));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "loglevel",
+                usage: "loglevel [level]",
+                description: "Show or change the console log level (trace, debug, info, warn, error).",
+                handler: SetLogLevel,
+                aliases: new[] { "log" }));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "stop",
                 usage: "stop",
                 description: "Save the world, disconnect clients cleanly, and exit.",
@@ -63,35 +71,80 @@ namespace HeadlessServer
                 aliases: new[] { "shutdown", "quit" }));
         }
 
+        private static void SetLogLevel(string[] args)
+        {
+            if (args.Length == 0)
+            {
+                Log.Info("Log", $"Current log level: {Log.MinimumLevel.ToString().ToLowerInvariant()}");
+                return;
+            }
+
+            if (!Log.TryParseLevel(args[0], out LogLevel level))
+            {
+                Log.Warn("Log", $"Unknown log level '{args[0]}'. Use trace, debug, info, warn, error, fatal or off.");
+                return;
+            }
+
+            Log.MinimumLevel = level;
+            // Report at a level that is always visible, regardless of the new threshold.
+            Terminal.WriteLine("  " + Style.Paint("Log level set to ", Style.Gray) + Style.Paint(level.ToString().ToLowerInvariant(), Style.Bold, Style.Cyan));
+        }
+
+        private static string Calendar() =>
+            $"Y{Game1.year} {Capitalize(Game1.currentSeason)} {Game1.dayOfMonth}, {Game1.timeOfDay / 100:00}:{Game1.timeOfDay % 100:00}";
+
+        private static string Capitalize(string? s) =>
+            string.IsNullOrEmpty(s) ? "?" : char.ToUpperInvariant(s[0]) + s[1..];
+
         private static void PrintStatus(HeadlessGameServer gameServer)
         {
-            Console.WriteLine($"World: {SaveManager.ActiveWorldFolder} | Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} {Game1.timeOfDay:D4} | Money: {Game1.player?.team?.money.Value ?? 0}g | Active players: {gameServer.ActivePeerCount}");
-            foreach (var kvp in gameServer.ActivePeers)
+            ConsoleUi.Heading("Status");
+            ConsoleUi.Field("World", Style.Paint(SaveManager.ActiveWorldFolder, Style.BrightWhite));
+            ConsoleUi.Field("Date", Calendar());
+            ConsoleUi.Field("Money", Style.Paint($"{Game1.player?.team?.money.Value ?? 0:N0}g", Style.BrightYellow));
+            ConsoleUi.Field("Players", $"{gameServer.ActivePeerCount} / {ServerConfig.Current.World.MaxFarmhands}");
+
+            if (gameServer.ActivePeerCount > 0)
             {
-                Game1.otherFarmers.TryGetValue(kvp.Key, out Farmer? f);
-                Console.WriteLine($"  - {f?.Name ?? "?"} (ID={kvp.Key}) @ {f?.currentLocation?.NameOrUniqueName ?? "?"} ({(int)((f?.Position.X ?? 0) / 64f)},{(int)((f?.Position.Y ?? 0) / 64f)}) [{kvp.Value.RemoteEndPoint}]");
+                ConsoleUi.Line();
+                var rows = new List<IReadOnlyList<string>>();
+                foreach (var kvp in gameServer.ActivePeers)
+                {
+                    Game1.otherFarmers.TryGetValue(kvp.Key, out Farmer? f);
+                    rows.Add(new[]
+                    {
+                        Style.Paint(f?.Name ?? "?", Style.Bold),
+                        f?.currentLocation?.NameOrUniqueName ?? "?",
+                        $"{(int)((f?.Position.X ?? 0) / 64f)},{(int)((f?.Position.Y ?? 0) / 64f)}",
+                        Style.Paint(kvp.Value.RemoteEndPoint?.ToString() ?? "?", Style.Gray),
+                        Style.Paint(kvp.Key.ToString(), Style.Gray)
+                    });
+                }
+                ConsoleUi.Table(new[] { "Name", "Location", "Tile", "Endpoint", "ID" }, rows);
             }
+            ConsoleUi.Line();
         }
 
         private static void PrintSaves()
         {
-            Console.WriteLine($"Saves directory: {ServerConfig.Current.Paths.ResolveSavesRoot()}");
             var saves = SaveSelection.ListSaves();
+            ConsoleUi.Heading("Saves", $"({saves.Count})");
+            ConsoleUi.Field("Directory", ServerConfig.Current.Paths.ResolveSavesRoot());
+            ConsoleUi.Line();
+
             if (saves.Count == 0)
             {
-                Console.WriteLine("  (none)");
+                ConsoleUi.Hint("(no saves yet)");
             }
             else
             {
-                for (int i = 0; i < saves.Count; i++)
+                ConsoleUi.Table(SaveSelection.TableHeaders, saves.Select((s, i) =>
                 {
-                    string marker = string.Equals(saves[i].FolderName, SaveManager.ActiveWorldFolder, StringComparison.OrdinalIgnoreCase)
-                        ? "  <- active"
-                        : "";
-                    Console.WriteLine($"  [{i + 1}] {saves[i].Describe()}{marker}");
-                }
+                    bool active = string.Equals(s.FolderName, SaveManager.ActiveWorldFolder, StringComparison.OrdinalIgnoreCase);
+                    return SaveSelection.TableRow(s, i + 1, active ? Style.Paint("● active", Style.BrightGreen) : "");
+                }).ToList());
             }
-            Console.WriteLine($"  Active run: {SaveManager.ActiveWorldFolder}");
+            ConsoleUi.Line();
         }
 
         internal static void PumpConsoleCommands()
@@ -105,7 +158,7 @@ namespace HeadlessServer
                 ServerCommand? command = CommandRegistry.Find(tokens[0]);
                 if (command == null)
                 {
-                    Console.WriteLine($"[Commands] Unknown command '{tokens[0]}'. Type 'help' for the list.");
+                    Log.Warn("Commands", $"Unknown command '{tokens[0]}'. Type 'help' for the list.");
                     return;
                 }
 
@@ -116,7 +169,7 @@ namespace HeadlessServer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[Commands] '{command.Name}' failed: {ex}");
+                    Log.Error("Commands", $"'{command.Name}' failed", ex);
                 }
             });
         }

@@ -76,7 +76,7 @@ namespace HeadlessServer
             if (File.Exists(candidate + ".xml"))
                 return candidate + ".xml";
 
-            Console.WriteLine($"[Save][WARN] Configured world '{selectedFolder}' not found at {candidate}.");
+            Log.Warn("Save", $"Configured world '{selectedFolder}' not found at {candidate}.");
             return null;
         }
 
@@ -262,12 +262,12 @@ namespace HeadlessServer
                 }
 
                 var fileInfo = new FileInfo(finalDataPath);
-                Console.WriteLine($"[Save] Saved world '{folderName}' to {finalDataPath} ({fileInfo.Length / 1024} KB, {sw.ElapsedMilliseconds} ms).");
+                Log.Info("Save", $"Saved world '{folderName}' to {finalDataPath} ({fileInfo.Length / 1024} KB, {sw.ElapsedMilliseconds} ms).");
                 return fileInfo.Exists && fileInfo.Length > 0;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Save][ERROR] Failed to write world save to {finalDataPath}: {ex}");
+                Log.Error("Save", $"Failed to write world save to {finalDataPath}", ex);
                 TryDelete(tempDataPath);
                 TryDelete(tempInfoPath);
                 return false;
@@ -282,7 +282,7 @@ namespace HeadlessServer
         public static bool LoadWorldSave(string saveFilePath)
         {
             var sw = Stopwatch.StartNew();
-            Console.WriteLine($"[Save] Loading world save from {saveFilePath}...");
+            Log.Info("Save", $"Loading world save from {saveFilePath}...");
 
             try
             {
@@ -566,7 +566,7 @@ namespace HeadlessServer
                 int repairedFurniture = RepairAllFurnitureRects();
                 if (repairedFurniture > 0)
                 {
-                    Console.WriteLine($"[Save] Self-healed {repairedFurniture} furniture sourceRect(s) using authentic XNB texture dimensions.");
+                    Log.Info("Save", $"Self-healed {repairedFurniture} furniture sourceRect(s) using authentic XNB texture dimensions.");
                 }
 
                 // Ensure all top-level locations have canonical multiplayer roots and clean clocks
@@ -588,7 +588,7 @@ namespace HeadlessServer
 
                 ActiveWorldFolder = Path.GetFileName(Path.GetDirectoryName(saveFilePath)) ?? CurrentSaveFolderName;
                 int cropCount = farm.terrainFeatures.Values.OfType<HoeDirt>().Count(h => h.crop != null);
-                Console.WriteLine($"[Save] Loaded world '{ActiveWorldFolder}': Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} " +
+                Log.Info("Save", $"Loaded world '{ActiveWorldFolder}': Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} " +
                                   $"(DaysPlayed={Game1.stats.DaysPlayed}, Money={Game1.player.team.money.Value}g, " +
                                   $"FarmObjs={farm.objects.Count()}, Crops={cropCount}, Farmhands={ws.farmhandData.Count()}) in {sw.ElapsedMilliseconds} ms.");
                 return true;
@@ -596,7 +596,7 @@ namespace HeadlessServer
             catch (Exception ex)
             {
                 SaveGame.loaded = null;
-                Console.WriteLine($"[Save][ERROR] Failed to load save {saveFilePath}: {ex}");
+                Log.Error("Save", $"Failed to load save {saveFilePath}", ex);
                 return false;
             }
         }

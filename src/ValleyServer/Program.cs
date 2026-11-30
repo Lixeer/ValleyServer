@@ -9,9 +9,33 @@ namespace HeadlessServer
 {
     partial class Program
     {
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
-            Console.WriteLine("Starting ValleyServer (3.x Dedicated Headless Host)...");
+            // 0. Console capabilities, log level overrides, and the splash screen.
+            Terminal.Initialize(args);
+            Log.ConfigureFromArgs(args);
+            Banner.Print();
+
+            // Background-thread crashes still terminate the process; make sure they are reported in our format.
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                Log.Fatal("Runtime", "Unhandled exception on a background thread; the server is terminating", e.ExceptionObject as Exception);
+
+            try
+            {
+                Run(args);
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Terminal.HidePrompt();
+                Log.Fatal("Runtime", "The server stopped because of an unrecoverable error", ex);
+                return 1;
+            }
+        }
+
+        private static void Run(string[] args)
+        {
+            var startupClock = System.Diagnostics.Stopwatch.StartNew();
 
             // 1. Load layered configuration and select target world folder.
             ServerConfig config = ConfigLoader.Load(args);
@@ -41,11 +65,10 @@ namespace HeadlessServer
 
             var gameServer = new HeadlessGameServer(lidgrenServer);
             Game1.server = gameServer;
-            Console.WriteLine($"Server started and listening on port {peerConfig.Port}...");
+            Log.Info("Net", $"Lidgren transport listening on UDP port {peerConfig.Port}.");
 
             // 5. Register operator commands & shutdown hooks, then enter simulation loop.
             RegisterBuiltInCommands(gameServer);
-            ConsoleCommandReader.Start();
 
             using CancellationTokenSource shutdown = ShutdownRequest;
             Console.CancelKeyPress += (_, e) =>
@@ -54,6 +77,9 @@ namespace HeadlessServer
                 RequestGracefulShutdown("Ctrl+C");
             };
             AppDomain.CurrentDomain.ProcessExit += (_, _) => RequestGracefulShutdown("process exit");
+
+            Banner.PrintReady(startupClock.Elapsed, peerConfig.Port, SaveManager.ActiveWorldFolder, config.World.MaxFarmhands);
+            ConsoleCommandReader.Start(CommandRegistry.AllNames);
 
             SimulationLoop.RunUntilShutdown(gameServer, shutdown.Token);
             PerformGracefulShutdown(gameServer);

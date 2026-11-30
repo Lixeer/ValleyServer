@@ -61,7 +61,7 @@ namespace HeadlessServer
                 {
                     Game1.netReady.SetLocalReady("sleep", ready: false);
                     _hostVotedSleep = false;
-                    Console.WriteLine($"[Overnight] Farmhand cancelled sleep ({ready}/{required}); host standing by.");
+                    Log.Info("Overnight", $"Farmhand cancelled sleep ({ready}/{required}); host standing by.");
                     return;
                 }
 
@@ -84,12 +84,12 @@ namespace HeadlessServer
 
             Game1.netReady.SetLocalReady("sleep", ready: true);
             _hostVotedSleep = true;
-            Console.WriteLine($"[Overnight] All farmhands ready ({ready}/{required - 1}); host voted sleep.");
+            Log.Info("Overnight", $"All farmhands ready ({ready}/{required - 1}); host voted sleep.");
         }
 
         private static void RunOvernightRollover(HeadlessGameServer gameServer)
         {
-            Console.WriteLine($"[Overnight] Starting day rollover from Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} ({Game1.timeOfDay})...");
+            Log.Info("Overnight", $"Starting day rollover from Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} ({Game1.timeOfDay})...");
             IsActive = true;
             uint daysPlayedBefore = Game1.stats.DaysPlayed;
 
@@ -144,11 +144,11 @@ namespace HeadlessServer
                 }
 
                 WorldManager.LogWorldSnapshot("morning", force: true);
-                Console.WriteLine($"[Overnight] Rollover complete -> Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} 06:00 (Money={Game1.player.team.money.Value}g).");
+                Log.Info("Overnight", $"Rollover complete -> Y{Game1.year} {Game1.currentSeason} D{Game1.dayOfMonth} 06:00 (Money={Game1.player.team.money.Value}g).");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Overnight][ERROR] Rollover failed: {ex}");
+                Log.Error("Overnight", $"Rollover failed", ex);
             }
             finally
             {
@@ -172,7 +172,7 @@ namespace HeadlessServer
                 Thread.Sleep(16);
             }
 
-            Console.WriteLine($"[Overnight][WARN] Timed out after {timeoutMs}ms waiting for '{stageName}'; proceeding.");
+            Log.Warn("Overnight", $"Timed out after {timeoutMs}ms waiting for '{stageName}'; proceeding.");
         }
 
         private static void PinOnlineFarmhandSleepSpots()

@@ -18,7 +18,7 @@ namespace HeadlessServer
 
             _gracefulShutdownRequested = true;
             _gracefulShutdownReason = reason;
-            Console.WriteLine($"[Shutdown] Requested by {reason}.");
+            Log.Info("Shutdown", $"Requested by {reason}.");
 
             try
             {
@@ -31,20 +31,21 @@ namespace HeadlessServer
 
         private static void PerformGracefulShutdown(HeadlessGameServer gameServer)
         {
-            Console.WriteLine($"[Shutdown] Shutting down gracefully ({_gracefulShutdownReason})...");
+            Terminal.HidePrompt();
+            Log.Info("Shutdown", $"Shutting down gracefully ({_gracefulShutdownReason})...");
 
             try
             {
                 if (!SaveManager.WriteWorldSave())
-                    Console.WriteLine("[Shutdown][ERROR] World save failed during shutdown!");
+                    Log.Error("Shutdown", "World save failed during shutdown!");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Shutdown][ERROR] Exception while saving world: {ex}");
+                Log.Error("Shutdown", $"Exception while saving world", ex);
             }
 
             gameServer.stopServer();
-            Console.WriteLine("[Shutdown] Done.");
+            Log.Info("Shutdown", "Done. Goodbye!");
         }
     }
 }

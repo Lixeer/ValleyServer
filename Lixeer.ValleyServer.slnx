@@ -1,4 +1,6 @@
 <Solution>
+    <Project Path="src/ValleyServer/ValleyServer.csproj" />
+    <Project Path="src/ValleyClient/ValleyClient.csproj" />
     <Project Path="Mods/ALOS/ALOS.csproj" />
     <Project Path="Mods/CommandWebUI/CommandWebUI.csproj" />
     <Project Path="Mods/ServerCMD/ServerCMD.csproj" />
