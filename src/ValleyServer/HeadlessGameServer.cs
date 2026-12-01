@@ -518,9 +518,12 @@ namespace HeadlessServer
             _farmersByPeer[sender] = id;
             _waitingForAvailabilityLobby.Remove(sender);
 
-            Game1.netWorldState.Value.farmhandData[id] = joiningFarmer;
             Game1.updateCellarAssignments();
             mp.addPlayer(farmerRoot);
+            joiningFarmer.currentLocation = Game1.getLocationFromName(joiningFarmer.homeLocation.Value)
+                ?? Game1.getFarm();
+            farmerRoot.MarkClean();
+            joiningFarmer.position.Field.ResetNewestReceivedChangeVersion();
 
             // 1. Introduce the new player to all existing active players (never lobby connections!).
             mp.broadcastPlayerIntroduction(farmerRoot);
@@ -593,16 +596,27 @@ namespace HeadlessServer
                     break;
             }
 
-            // Keep world farmhandData synced when a new character finishes CharacterCustomization
+            // Keep host progression flags synced from active farmhands.
+            // IMPORTANT: NEVER assign the live `src` Farmer into `netWorldState.farmhandData[id]`!
+            // Doing so re-parents `src.NetFields.Root` from `NetFarmerRoot` to `Game1.netWorldState`,
+            // stamping `ChangeVersion` with `netWorldState.Clock` ticks and causing `IsPriorityOver`
+            // to reject client `FarmerDelta` (Message 0) position/inventory updates!
             Farmer? src = message.SourceFarmer;
             if (src != null && src.UniqueMultiplayerID != 0 && src.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID)
             {
-                Game1.netWorldState.Value.farmhandData[src.UniqueMultiplayerID] = src;
+                HeadlessDungeonManager.SyncSkullKeyToHost(src);
             }
 
             if (mp.isClientBroadcastType(message.MessageType))
             {
-                RebroadcastClientMessage(message, Multiplayer.AllPlayers);
+                if (message.MessageType == MessageIds.LocationDelta || message.MessageType == MessageIds.LocationSprites)
+                {
+                    RebroadcastLocationScopedMessage(message, mp);
+                }
+                else
+                {
+                    RebroadcastClientMessage(message, Multiplayer.AllPlayers);
+                }
             }
         }
 
@@ -625,6 +639,10 @@ namespace HeadlessServer
             if (farmer == null)
                 return;
 
+            // Prepare dynamic dungeons (VolcanoDungeon CPU pixel generation & Skull Key sync)
+            // before RequireLocation instantiates or resolves the target location.
+            HeadlessDungeonManager.EnsureDynamicLocationReady(name, farmer);
+
             // Update server-side farmer location & position for BOTH needsLocationInfo=true AND false!
             // When warping back to an AlwaysActive location (e.g. Town -> Farm, or Cabin <-> Farm),
             // clients send needsLocationInfo=false; updating currentLocation here keeps server-side
@@ -637,6 +655,9 @@ namespace HeadlessServer
             int spriteHeight = farmer.Sprite?.getHeight() ?? 32;
             farmer.Position = new Vector2(x * 64f, y * 64f - (spriteHeight - 32) + 16f);
             farmer.faceDirection(facingDirection);
+            farmer.NetFields.MarkClean();
+            farmer.position.Field.ResetNewestReceivedChangeVersion();
+            farmer.position.moving.ResetNewestReceivedChangeVersion();
 
             if (needsLocationInfo)
             {
@@ -679,6 +700,58 @@ namespace HeadlessServer
             }
 
             RebroadcastClientMessage(message, recipient);
+        }
+
+        private void RebroadcastLocationScopedMessage(IncomingMessage message, Multiplayer mp)
+        {
+            GameLocation? targetLoc = null;
+            try
+            {
+                if (message.Data is { Length: > 2 })
+                {
+                    using var ms = new MemoryStream(message.Data, writable: false);
+                    using var br = new BinaryReader(ms);
+                    bool isStructure = br.ReadByte() != 0;
+                    string locName = br.ReadString();
+                    targetLoc = Game1.getLocationFromName(locName, isStructure);
+                }
+            }
+            catch { }
+
+            if (targetLoc == null || mp.isAlwaysActiveLocation(targetLoc))
+            {
+                RebroadcastClientMessage(message, Multiplayer.AllPlayers);
+                return;
+            }
+
+            var outMsg = new OutgoingMessage(message);
+            foreach (Farmer peer in targetLoc.farmers)
+            {
+                if (peer.UniqueMultiplayerID == message.FarmerID || peer.UniqueMultiplayerID == Game1.player.UniqueMultiplayerID)
+                    continue;
+                if (_peersByFarmer.TryGetValue(peer.UniqueMultiplayerID, out NetConnection? conn) &&
+                    conn.Status == NetConnectionStatus.Connected)
+                {
+                    SendRaw(conn, outMsg);
+                }
+            }
+
+            foreach (Building building in targetLoc.buildings)
+            {
+                GameLocation? indoors = building.GetIndoors();
+                if (indoors == null)
+                    continue;
+                foreach (Farmer peer in indoors.farmers)
+                {
+                    if (peer.UniqueMultiplayerID == message.FarmerID || peer.UniqueMultiplayerID == Game1.player.UniqueMultiplayerID)
+                        continue;
+                    if (_peersByFarmer.TryGetValue(peer.UniqueMultiplayerID, out NetConnection? conn) &&
+                        conn.Status == NetConnectionStatus.Connected)
+                    {
+                        SendRaw(conn, outMsg);
+                    }
+                }
+            }
         }
 
         private void RebroadcastClientMessage(IncomingMessage message, long recipientPeerId)

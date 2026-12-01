@@ -35,6 +35,9 @@ namespace HeadlessServer
         private static readonly ConcurrentDictionary<string, Texture2D> TextureCache =
             new(StringComparer.OrdinalIgnoreCase);
 
+        private static readonly ConcurrentDictionary<string, (int Width, int Height, Color[] Pixels)> PixelCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
         private static bool _loggedResolvedPath;
 
         public static string ResolvedContentRoot { get; private set; } = "";
@@ -240,6 +243,132 @@ namespace HeadlessServer
 
         private static string NormalizeAssetKey(string assetName) =>
             assetName.Replace('\\', '/').TrimStart('/');
+
+        /// <summary>
+        /// Decodes and caches the level-0 <see cref="SurfaceFormat.Color"/> RGBA8888 pixels of a MonoGame XNB
+        /// <see cref="Texture2D"/> purely on CPU (no <see cref="GraphicsDevice"/>). Used by headless
+        /// <c>VolcanoDungeon</c> generation to read <c>VolcanoLayouts\Layouts.xnb</c> without crashing
+        /// in <c>Texture2D.GetData</c>.
+        /// </summary>
+        public bool TryReadXnbTexturePixels(string assetName, out int width, out int height, out Color[] pixels)
+        {
+            width = 0;
+            height = 0;
+            pixels = Array.Empty<Color>();
+            if (string.IsNullOrWhiteSpace(assetName))
+                return false;
+
+            string key = NormalizeAssetKey(assetName);
+            if (PixelCache.TryGetValue(key, out var cached))
+            {
+                width = cached.Width;
+                height = cached.Height;
+                pixels = cached.Pixels;
+                return true;
+            }
+
+            try
+            {
+                string fullPath = ResolveAssetPath(assetName);
+                if (!File.Exists(fullPath))
+                    return false;
+
+                using var fs = File.OpenRead(fullPath);
+                using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: true);
+                if (fs.Length < 14 ||
+                    br.ReadByte() != 'X' ||
+                    br.ReadByte() != 'N' ||
+                    br.ReadByte() != 'B')
+                {
+                    return false;
+                }
+
+                _ = br.ReadByte(); // platform
+                _ = br.ReadByte(); // version
+                byte flags = br.ReadByte();
+                int fileSize = br.ReadInt32();
+
+                Stream payloadStream = fs;
+                bool ownsPayloadStream = false;
+                if ((flags & 0x80) != 0 && LzxDecoderStreamType != null)
+                {
+                    int decompressedSize = br.ReadInt32();
+                    int compressedSize = Math.Max(0, fileSize - 14);
+                    payloadStream = (Stream)Activator.CreateInstance(
+                        LzxDecoderStreamType,
+                        new object[] { fs, decompressedSize, compressedSize })!;
+                    ownsPayloadStream = true;
+                }
+                else if ((flags & 0x40) != 0 && Lz4DecoderStreamType != null)
+                {
+                    _ = br.ReadInt32(); // decompressedSize
+                    long compressedSize = Math.Max(0, fileSize - 14);
+                    payloadStream = (Stream)Activator.CreateInstance(
+                        Lz4DecoderStreamType,
+                        new object[] { fs, compressedSize })!;
+                    ownsPayloadStream = true;
+                }
+
+                try
+                {
+                    using var pr = new BinaryReader(payloadStream, Encoding.UTF8, leaveOpen: true);
+                    int readerCount = pr.Read7BitEncodedInt();
+                    var readerNames = new string[readerCount];
+                    for (int i = 0; i < readerCount; i++)
+                    {
+                        readerNames[i] = pr.ReadString();
+                        _ = pr.ReadInt32();
+                    }
+
+                    _ = pr.Read7BitEncodedInt(); // sharedResourceCount
+                    int primaryTypeIndex = pr.Read7BitEncodedInt();
+                    if (primaryTypeIndex < 1 ||
+                        primaryTypeIndex > readerCount ||
+                        !readerNames[primaryTypeIndex - 1].Contains("Texture2DReader", StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
+                    int surfaceFormat = pr.ReadInt32();
+                    int w = pr.ReadInt32();
+                    int h = pr.ReadInt32();
+                    int mipCount = pr.ReadInt32();
+                    if (surfaceFormat != 0 || w <= 0 || h <= 0 || mipCount < 1)
+                        return false;
+
+                    int dataSize = pr.ReadInt32();
+                    int expectedBytes = w * h * 4;
+                    if (dataSize < expectedBytes)
+                        return false;
+
+                    byte[] raw = pr.ReadBytes(expectedBytes);
+                    if (raw.Length < expectedBytes)
+                        return false;
+
+                    var decoded = new Color[w * h];
+                    for (int i = 0, p = 0; i < decoded.Length; i++, p += 4)
+                    {
+                        decoded[i] = new Color(raw[p], raw[p + 1], raw[p + 2], raw[p + 3]);
+                    }
+
+                    PixelCache[key] = (w, h, decoded);
+                    width = w;
+                    height = h;
+                    pixels = decoded;
+                    return true;
+                }
+                finally
+                {
+                    if (ownsPayloadStream)
+                        payloadStream.Dispose();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Content", $"Failed to decode XNB pixels for '{assetName}': {ex.Message}");
+                return false;
+            }
+        }
 
         public override T Load<T>(string assetName)
         {

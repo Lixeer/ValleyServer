@@ -100,11 +100,17 @@ namespace HeadlessServer
             // 4. Spawn villagers & populate cross-map NPC pathfinding routes.
             SpawnVillagersAndRoutes();
 
-            // 5. Place host on a safe walkable tile on Farm and enter multiplayerServer mode.
-            Point hostSpot = GetSafeSpawnPoint(farm);
-            host.currentLocation = farm;
+            // 5. Place the invisible headless host inside FarmHouse (matching retail DedicatedServer)
+            //    so it never stands on Farm interfering with Farm.farmers, debris magnet targeting, or monsters.
+            GameLocation hostHome = Game1.getLocationFromName("FarmHouse") ?? (GameLocation)farm;
+            Point hostSpot = hostHome is FarmHouse mainFarmHouse
+                ? mainFarmHouse.GetPlayerBedSpot()
+                : GetSafeSpawnPoint(hostHome);
+            host.homeLocation.Value = hostHome.NameOrUniqueName;
+            host.hidden.Value = true;
+            host.currentLocation = hostHome;
             host.Position = new Vector2(hostSpot.X * 64f, hostSpot.Y * 64f);
-            Game1.currentLocation = farm;
+            Game1.currentLocation = hostHome;
 
             Game1.multiplayerMode = Game1.multiplayerServer;
             Game1.setGameMode(Game1.playingGameMode);
@@ -337,7 +343,8 @@ namespace HeadlessServer
         private static string DescribeLocation(GameLocation loc)
         {
             int crops = loc.terrainFeatures.Values.OfType<HoeDirt>().Count(d => d.crop != null);
-            return $"{loc.NameOrUniqueName}({loc.GetType().Name}) obj={loc.objects.Count()} terr={loc.terrainFeatures.Count()} crops={crops} bld={loc.buildings.Count} furn={loc.furniture.Count}";
+            string farmersStr = string.Join(",", loc.farmers.Select(f => $"{f.Name}@({f.TilePoint.X},{f.TilePoint.Y})"));
+            return $"{loc.NameOrUniqueName}({loc.GetType().Name}) obj={loc.objects.Count()} deb={loc.debris.Count} farmers=[{farmersStr}] terr={loc.terrainFeatures.Count()} crops={crops} bld={loc.buildings.Count} furn={loc.furniture.Count}";
         }
     }
 }

@@ -99,8 +99,9 @@ namespace HeadlessServer
             {
                 Directory.CreateDirectory(saveDir);
 
-                // Ensure online farmhands' latest state is flushed into farmhandData before serializing.
-                GameInternals.Multiplayer.saveFarmhands();
+                // Snapshot online farmhands into offline `farmhandData` via `CloneInto` (never re-parenting
+                // live `NetFarmerRoot` instances or resetting live online players' mid-day positions!).
+                SnapshotOnlineFarmhandsForSave();
 
                 foreach (Farmer farmer in Game1.getAllFarmers())
                 {
@@ -271,6 +272,34 @@ namespace HeadlessServer
                 TryDelete(tempDataPath);
                 TryDelete(tempInfoPath);
                 return false;
+            }
+        }
+
+        private static void SnapshotOnlineFarmhandsForSave()
+        {
+            if (!Game1.IsMasterGame || Game1.otherFarmers == null || Game1.netWorldState?.Value == null)
+                return;
+
+            foreach (NetRoot<Farmer> root in Game1.otherFarmers.Roots.Values)
+            {
+                if (root is not NetFarmerRoot farmhandRoot || farmhandRoot.Value == null)
+                    continue;
+
+                long id = farmhandRoot.Value.UniqueMultiplayerID;
+                if (id == 0 || id == Game1.player.UniqueMultiplayerID)
+                    continue;
+
+                if (!Game1.netWorldState.Value.farmhandData.FieldDict.TryGetValue(id, out NetRef<Farmer>? dataRef))
+                {
+                    dataRef = new NetRef<Farmer>();
+                    Game1.netWorldState.Value.farmhandData.FieldDict[id] = dataRef;
+                }
+
+                farmhandRoot.CloneInto(dataRef);
+                if (dataRef.Value != null)
+                {
+                    Game1.netWorldState.Value.ResetFarmhandState(dataRef.Value);
+                }
             }
         }
 
@@ -574,10 +603,15 @@ namespace HeadlessServer
                     GameInternals.Multiplayer.locationRoot(loc);
 
                 Farm farm = Game1.getFarm();
-                Game1.player.currentLocation = farm;
-                Point hostSpot = WorldManager.GetSafeSpawnPoint(farm);
+                GameLocation hostHome = Game1.getLocationFromName("FarmHouse") ?? (GameLocation)farm;
+                Point hostSpot = hostHome is FarmHouse mainFarmHouse
+                    ? mainFarmHouse.GetPlayerBedSpot()
+                    : WorldManager.GetSafeSpawnPoint(hostHome);
+                Game1.player.homeLocation.Value = hostHome.NameOrUniqueName;
+                Game1.player.hidden.Value = true;
+                Game1.player.currentLocation = hostHome;
                 Game1.player.Position = new Vector2(hostSpot.X * 64f, hostSpot.Y * 64f);
-                Game1.currentLocation = farm;
+                Game1.currentLocation = hostHome;
 
                 ws.UpdateFromGame1();
                 Game1.serverHost.MarkClean();
