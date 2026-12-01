@@ -88,39 +88,25 @@ jobs:
           zip -r ../../ValleyServer-linux-x64.zip .
           cd ../../
 
-      # 8. 生成包含指定三栏目和 Emoji 的双语 Release 说明模板
+      # 8. 生成双语 Release 说明模板
       - name: Generate Release Body Template
         run: |
           cat << 'EOF' > release_body.md
-          ## 🇨🇳 中文公告 (Chinese Announcement)
+          ## 新版本发布
 
           ### 🚀 特性更新
-          - 
-          - 
 
           ### 🐛 Bug 修复
-          - 
-          - 
 
-          ### 🔧 其他变更
-          - 
-          - 
 
           ---
 
-          ## 🇬🇧 English Announcement
+          ## New Version Release
 
-          ### 🚀 Features
-          - 
-          - 
+          ### 🚀 Feature Updates
+
 
           ### 🐛 Bug Fixes
-          - 
-          - 
-
-          ### 🔧 Others
-          - 
-          - 
           EOF
 
       # 9. 创建 Release 并上传 ZIP 附件
