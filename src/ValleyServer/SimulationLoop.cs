@@ -98,8 +98,9 @@ namespace HeadlessServer
             //      walk in straight lines, updates currentLocationRef, MagneticRadius buffs/rings, and tool NetEvents!).
             UpdateOnlineFarmers(simTime);
 
-            // 2. Advance world clock ONLY while at least one authenticated farmhand is online.
-            if (gameServer.ActivePeerCount > 0)
+            // 2. Advance world clock ONLY while at least one authenticated farmhand is online
+            //    and no festival is active (festivals freeze time until endBehaviors jumps to 22:00/24:00).
+            if (gameServer.ActivePeerCount > 0 && !Game1.isFestival())
             {
                 if (_discardNextElapsed)
                 {
@@ -127,21 +128,9 @@ namespace HeadlessServer
             GameInternals.SetHasDedicatedHost(Game1.player.team, true);
             Game1.player.team.Update();
 
-            // 5. Tick DedicatedServer for warp story-event checks while not in the middle of sleep lock,
-            //    and immediately complete any host warp without waiting for a GUI screen fade!
-            bool sleepVoteInProgress = (Game1.netReady?.GetNumberReady("sleep") ?? 0) > 0;
-            if (!sleepVoteInProgress)
-            {
-                try
-                {
-                    Game1.dedicatedServer?.Tick();
-                    CompletePendingHostWarpImmediately();
-                }
-                catch (Exception ex)
-                {
-                    Log.Warn("Tick", $"Tick error: {ex.Message}");
-                }
-            }
+            // 5. Coordinate headless festivals (festivalStart / MainEvent / JudgeGrange / festivalEnd)
+            //    and host-precondition story events (DedicatedServer warp events, BroadcastEvent, eventOver).
+            HeadlessEventCoordinator.Tick(gameServer, simTime);
 
             // 6. Check if all online farmhands are ready to sleep and run synchronous overnight rollover if locked.
             OvernightCoordinator.EvaluateSleepAndMaybeRollDay(gameServer);
@@ -368,46 +357,6 @@ namespace HeadlessServer
             Point playerPixel = farmer.StandingPixel;
             return Math.Abs(avg.X + 32f - playerPixel.X) <= radius &&
                    Math.Abs(avg.Y + 32f - playerPixel.Y) <= radius;
-        }
-
-        /// <summary>
-        /// Retail <c>DedicatedServer</c> calls <c>Game1.warpFarmer</c> when warping the invisible host
-        /// for a broadcast event or festival, which normally waits for <c>ScreenFade</c> in the render loop.
-        /// On a headless server, complete the host warp immediately so <c>DedicatedServer.IsWarping()</c>
-        /// never stalls.
-        /// </summary>
-        private static void CompletePendingHostWarpImmediately()
-        {
-            LocationRequest? req = Game1.locationRequest;
-            if (req == null)
-                return;
-
-            try
-            {
-                GameLocation? target = req.Location ?? Game1.getLocationFromName(req.Name, req.IsStructure);
-                if (target != null)
-                {
-                    target.hostSetup();
-                    Game1.currentLocation = target;
-                    req.Location = target;
-                    req.Loaded(target);
-                    target.resetForPlayerEntry();
-                    Game1.player.currentLocation = target;
-                    Game1.player.Position = new Vector2(Game1.xLocationAfterWarp * 64f, Game1.yLocationAfterWarp * 64f);
-                    Game1.player.faceDirection(Game1.facingDirectionAfterWarp);
-                    req.Warped(target);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warn("HostWarp", $"Completing host warp to '{req.Name}' failed: {ex.Message}");
-            }
-            finally
-            {
-                Game1.locationRequest = null;
-                GameInternals.IsHostWarping = false;
-                Game1.fadeToBlack = false;
-            }
         }
     }
 }

@@ -137,8 +137,9 @@ namespace HeadlessServer
             // Ensure there are enough cabins/unclaimed farmhand slots up to configured StartingCabins/MaxFarmhands
             EnsureUnclaimedSlotsForEmptyCabins(farm);
 
-            // Load today's villager schedules so NPCs walk their daily routes immediately.
+            // Load today's villager schedules and initialize festival / weather state for the active day.
             InitializeVillagerSchedulesForToday();
+            HeadlessEventCoordinator.SyncForCurrentDay();
 
             Game1.serverHost.MarkClean();
             Game1.player.teamRoot.MarkClean();

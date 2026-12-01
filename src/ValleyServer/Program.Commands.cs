@@ -57,6 +57,12 @@ namespace HeadlessServer
                 handler: _ => gameServer.ResyncAlwaysActiveLocationsToAllPeers("command")));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "setdate",
+                usage: "setdate <spring|summer|fall|winter> <1-28> [time]",
+                description: "Set world season, day of month, and optional time (e.g. setdate spring 13 900).",
+                handler: SetWorldDate));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "loglevel",
                 usage: "loglevel [level]",
                 description: "Show or change the console log level (trace, debug, info, warn, error).",
@@ -69,6 +75,37 @@ namespace HeadlessServer
                 description: "Save the world, disconnect clients cleanly, and exit.",
                 handler: _ => RequestGracefulShutdown("the stop command"),
                 aliases: new[] { "shutdown", "quit" }));
+        }
+
+        private static void SetWorldDate(string[] args)
+        {
+            if (args.Length < 2 ||
+                !Enum.TryParse(args[0], ignoreCase: true, out Season season) ||
+                !int.TryParse(args[1], out int day) ||
+                day < 1 || day > 28)
+            {
+                Log.Warn("Commands", "Usage: setdate <spring|summer|fall|winter> <1-28> [600-2500]");
+                return;
+            }
+
+            int time = Game1.timeOfDay;
+            if (args.Length >= 3)
+            {
+                if (!int.TryParse(args[2], out time) || time < 600 || time > 2500)
+                {
+                    Log.Warn("Commands", "Invalid time; expected 600..2500 (e.g. 900 for 09:00).");
+                    return;
+                }
+            }
+
+            Game1.season = season;
+            Game1.dayOfMonth = day;
+            Game1.timeOfDay = time;
+            HeadlessEventCoordinator.SyncForCurrentDay();
+            Game1.netWorldState.Value.UpdateFromGame1();
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            Log.Info("Commands", $"Date updated -> {Calendar()}" +
+                (HeadlessEventCoordinator.IsFestivalDay ? $" [Festival: {HeadlessEventCoordinator.TodaysFestivalName}]" : ""));
         }
 
         private static void SetLogLevel(string[] args)
@@ -101,6 +138,12 @@ namespace HeadlessServer
             ConsoleUi.Heading("Status");
             ConsoleUi.Field("World", Style.Paint(SaveManager.ActiveWorldFolder, Style.BrightWhite));
             ConsoleUi.Field("Date", Calendar());
+            if (HeadlessEventCoordinator.IsFestivalDay)
+            {
+                ConsoleUi.Field("Festival", Style.Paint(
+                    $"{HeadlessEventCoordinator.TodaysFestivalName} ({Game1.whereIsTodaysFest} {HeadlessEventCoordinator.FestivalStartTime:0000}-{HeadlessEventCoordinator.FestivalEndTime:0000})",
+                    Style.BrightGreen));
+            }
             ConsoleUi.Field("Money", Style.Paint($"{Game1.player?.team?.money.Value ?? 0:N0}g", Style.BrightYellow));
             ConsoleUi.Field("Players", $"{gameServer.ActivePeerCount} / {ServerConfig.Current.World.MaxFarmhands}");
 

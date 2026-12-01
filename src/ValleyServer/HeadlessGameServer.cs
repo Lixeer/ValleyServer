@@ -586,6 +586,10 @@ namespace HeadlessServer
                     HandleChatMessage(message, mp);
                     break;
 
+                case MessageIds.DedicatedServerSync:
+                    HandleDedicatedServerSync(message, mp);
+                    break;
+
                 case MessageIds.Disconnecting:
                     if (_peersByFarmer.TryGetValue(message.FarmerID, out NetConnection? conn))
                         HandlePeerDisconnected(conn, "client disconnect packet");
@@ -676,6 +680,35 @@ namespace HeadlessServer
                     isStructure,
                     facingDirection,
                     warpingForForcedRemoteEvent));
+        }
+
+        private void HandleDedicatedServerSync(IncomingMessage message, Multiplayer mp)
+        {
+            long startPos = message.Reader.BaseStream.Position;
+            string senderName = message.SourceFarmer?.Name ?? message.FarmerID.ToString();
+            try
+            {
+                byte syncKind = message.Reader.ReadByte();
+                if (syncKind == 0)
+                {
+                    string locName = message.Reader.ReadString();
+                    _ = message.Reader.ReadByte();
+                    string eventId = message.Reader.ReadString();
+                    Log.Info("Event", $"Farmhand '{senderName}' completed host event '{eventId}' in '{locName}'.");
+                }
+                else if (syncKind == 1)
+                {
+                    string action = message.Reader.ReadString();
+                    Log.Info("Event", $"Farmhand '{senderName}' requested host action '{action}'.");
+                }
+            }
+            catch { }
+            finally
+            {
+                message.Reader.BaseStream.Position = startPos;
+            }
+
+            mp.processIncomingMessage(message);
         }
 
         private void HandleChatMessage(IncomingMessage message, Multiplayer mp)

@@ -138,6 +138,7 @@ namespace HeadlessServer
                 if (Game1.stats.DaysPlayed != daysPlayedBefore)
                 {
                     Game1.timeOfDay = 600;
+                    HeadlessEventCoordinator.SyncForCurrentDay();
                     Game1.netWorldState.Value.UpdateFromGame1();
                     // Flush final morning state (including FarmerTeam money from Shipping Bin!) to all peers.
                     GameInternals.Multiplayer.UpdateLate(forceSync: true);
