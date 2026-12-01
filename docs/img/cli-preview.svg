@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="395" viewBox="0 0 760 395" role="img" aria-label="ValleyServer CLI Startup Preview">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="392" viewBox="0 0 760 392" role="img" aria-label="ValleyServer CLI Startup Preview">
   <defs>
-    <linearGradient id="vls-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <linearGradient id="vls-grad" gradientUnits="userSpaceOnUse" x1="42" y1="0" x2="339" y2="0">
       <stop offset="0%" stop-color="#7ED660" />
       <stop offset="55%" stop-color="#69C5A8" />
       <stop offset="100%" stop-color="#56B4E9" />
@@ -12,7 +12,7 @@
   </defs>
 
   <!-- Outer Terminal Window -->
-  <rect x="1" y="1" width="758" height="393" rx="12" fill="url(#win-bg)" stroke="#30363D" stroke-width="1.5" />
+  <rect x="1" y="1" width="758" height="390" rx="12" fill="url(#win-bg)" stroke="#30363D" stroke-width="1.5" />
 
   <!-- Title Bar -->
   <path d="M 1 13 Q 1 1 13 1 L 747 1 Q 759 1 759 13 L 759 36 L 1 36 Z" fill="#161B22" />
@@ -23,51 +23,65 @@
   <text x="380" y="22.5" text-anchor="middle" fill="#8B949E" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12">ValleyServer — 24642/udp</text>
 
   <!-- Command prompt -->
-  <text x="26" y="62" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="13">
+  <text x="26" y="61" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="13">
     <tspan fill="#7ED660">$</tspan>
     <tspan fill="#E6EDF3"> ./ValleyServer</tspan>
   </text>
 
-  <!-- VLS Gradient ASCII Banner (exact Banner.cs Art & #7ED660 -> #56B4E9 gradient) -->
-  <g fill="url(#vls-grad)" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Courier New', monospace" font-size="14" font-weight="700" xml:space="preserve">
-    <text x="42" y="92">██╗   ██╗ ██╗      ███████╗</text>
-    <text x="42" y="109">██║   ██║ ██║      ██╔════╝</text>
-    <text x="42" y="126">██║   ██║ ██║      ███████╗</text>
-    <text x="42" y="143">╚██╗ ██╔╝ ██║      ╚════██║</text>
-    <text x="42" y="160"> ╚████╔╝  ███████╗ ███████║</text>
-    <text x="42" y="177">  ╚═══╝   ╚══════╝ ╚══════╝</text>
+  <!-- VLS Pure-Vector Gradient Banner (1:1 exact Banner.cs 27x6 grid, zero font fallback) -->
+  <g fill="url(#vls-grad)">
+    <rect x="42" y="78" width="22" height="16" />
+    <rect x="108" y="78" width="22" height="16" />
+    <rect x="152" y="78" width="22" height="16" />
+    <rect x="251" y="78" width="77" height="16" />
+    <rect x="42" y="94" width="22" height="16" />
+    <rect x="108" y="94" width="22" height="16" />
+    <rect x="152" y="94" width="22" height="16" />
+    <rect x="251" y="94" width="22" height="16" />
+    <rect x="42" y="110" width="22" height="16" />
+    <rect x="108" y="110" width="22" height="16" />
+    <rect x="152" y="110" width="22" height="16" />
+    <rect x="251" y="110" width="77" height="16" />
+    <rect x="53" y="126" width="22" height="16" />
+    <rect x="97" y="126" width="22" height="16" />
+    <rect x="152" y="126" width="22" height="16" />
+    <rect x="306" y="126" width="22" height="16" />
+    <rect x="64" y="142" width="44" height="16" />
+    <rect x="152" y="142" width="77" height="16" />
+    <rect x="251" y="142" width="77" height="16" />
   </g>
+  <path d="M 64 84.2 H 71.3 V 94 M 64 87.8 H 67.7 V 94 M 130 84.2 H 137.3 V 94 M 130 87.8 H 133.7 V 94 M 174 84.2 H 181.3 V 94 M 174 87.8 H 177.7 V 94 M 328 84.2 H 335.3 V 94 M 328 87.8 H 331.7 V 94 M 67.7 94 V 110 M 71.3 94 V 110 M 133.7 94 V 110 M 137.3 94 V 110 M 177.7 94 V 110 M 181.3 94 V 110 M 276.7 110 V 100.2 H 284 M 280.3 110 V 103.8 H 284 M 284 100.2 H 295 M 284 103.8 H 295 M 295 100.2 H 306 M 295 103.8 H 306 M 306 100.2 H 317 M 306 103.8 H 317 M 317 100.2 H 328 M 317 103.8 H 328 M 328 103.8 H 335.3 V 94 M 328 100.2 H 331.7 V 94 M 67.7 110 V 126 M 71.3 110 V 126 M 133.7 110 V 126 M 137.3 110 V 126 M 177.7 110 V 126 M 181.3 110 V 126 M 328 116.2 H 335.3 V 126 M 328 119.8 H 331.7 V 126 M 45.7 126 V 135.8 H 53 M 49.3 126 V 132.2 H 53 M 75 132.2 H 82.3 V 142 M 75 135.8 H 78.7 V 142 M 122.7 142 V 132.2 H 130 M 126.3 142 V 135.8 H 130 M 130 135.8 H 137.3 V 126 M 130 132.2 H 133.7 V 126 M 177.7 126 V 142 M 181.3 126 V 142 M 254.7 126 V 135.8 H 262 M 258.3 126 V 132.2 H 262 M 262 132.2 H 273 M 262 135.8 H 273 M 273 132.2 H 284 M 273 135.8 H 284 M 284 132.2 H 295 M 284 135.8 H 295 M 295 132.2 H 306 M 295 135.8 H 306 M 331.7 126 V 142 M 335.3 126 V 142 M 56.7 142 V 151.8 H 64 M 60.3 142 V 148.2 H 64 M 111.7 158 V 148.2 H 119 M 115.3 158 V 151.8 H 119 M 119 151.8 H 126.3 V 142 M 119 148.2 H 122.7 V 142 M 229 148.2 H 236.3 V 158 M 229 151.8 H 232.7 V 158 M 331.7 142 V 158 M 335.3 142 V 158 M 67.7 158 V 167.8 H 75 M 71.3 158 V 164.2 H 75 M 75 164.2 H 86 M 75 167.8 H 86 M 86 164.2 H 97 M 86 167.8 H 97 M 97 164.2 H 108 M 97 167.8 H 108 M 108 167.8 H 115.3 V 158 M 108 164.2 H 111.7 V 158 M 155.7 158 V 167.8 H 163 M 159.3 158 V 164.2 H 163 M 163 164.2 H 174 M 163 167.8 H 174 M 174 164.2 H 185 M 174 167.8 H 185 M 185 164.2 H 196 M 185 167.8 H 196 M 196 164.2 H 207 M 196 167.8 H 207 M 207 164.2 H 218 M 207 167.8 H 218 M 218 164.2 H 229 M 218 167.8 H 229 M 229 167.8 H 236.3 V 158 M 229 164.2 H 232.7 V 158 M 254.7 158 V 167.8 H 262 M 258.3 158 V 164.2 H 262 M 262 164.2 H 273 M 262 167.8 H 273 M 273 164.2 H 284 M 273 167.8 H 284 M 284 164.2 H 295 M 284 167.8 H 295 M 295 164.2 H 306 M 295 167.8 H 306 M 306 164.2 H 317 M 306 167.8 H 317 M 317 164.2 H 328 M 317 167.8 H 328 M 328 167.8 H 335.3 V 158 M 328 164.2 H 331.7 V 158" fill="none" stroke="url(#vls-grad)" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter" opacity="0.88" />
 
   <!-- Version & Host Metadata -->
-  <text x="42" y="203" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="13">
+  <text x="42" y="200" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="13">
     <tspan fill="#F0F6FC" font-weight="700">ValleyServer</tspan>
     <tspan fill="#8B949E">  v3.x  ·  Stardew Valley Dedicated Headless Host</tspan>
   </text>
-  <text x="42" y="221" fill="#6E7681" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5">.NET 8.0  ·  No Steam / No GUI required  ·  Lidgren UDP</text>
+  <text x="42" y="218" fill="#6E7681" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5">.NET 8.0  ·  No Steam / No GUI required  ·  Lidgren UDP</text>
 
   <!-- Ready Box Panel (ConsoleUi.Box) -->
-  <rect x="40" y="239" width="678" height="132" rx="6" fill="#0F151C" stroke="#3FB950" stroke-width="1.3" />
+  <rect x="40" y="236" width="678" height="132" rx="6" fill="#0F151C" stroke="#3FB950" stroke-width="1.3" />
 
-  <text x="60" y="264" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="13">
+  <text x="60" y="261" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="13">
     <tspan fill="#3FB950">●</tspan>
     <tspan fill="#F0F6FC" font-weight="700"> Server is ready</tspan>
     <tspan fill="#8B949E">  (started in 1.2s)</tspan>
   </text>
 
-  <text x="60" y="291" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5">
-    <tspan fill="#8B949E">Listening  </tspan>
-    <tspan fill="#E6EDF3">UDP 0.0.0.0:24642</tspan>
+  <text x="60" y="288" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5">
+    <tspan fill="#8B949E">Listening</tspan>
+    <tspan x="152" fill="#E6EDF3">UDP 0.0.0.0:24642</tspan>
   </text>
-  <text x="60" y="311" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5">
-    <tspan fill="#8B949E">World      </tspan>
-    <tspan fill="#E6EDF3">PelicanFarm_424242</tspan>
+  <text x="60" y="308" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5">
+    <tspan fill="#8B949E">World</tspan>
+    <tspan x="152" fill="#E6EDF3">PelicanFarm_424242</tspan>
   </text>
-  <text x="60" y="331" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5">
-    <tspan fill="#8B949E">Farmhands  </tspan>
-    <tspan fill="#E6EDF3">up to 4</tspan>
+  <text x="60" y="328" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5">
+    <tspan fill="#8B949E">Farmhands</tspan>
+    <tspan x="152" fill="#E6EDF3">up to 4</tspan>
   </text>
 
-  <text x="60" y="357" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12">
+  <text x="60" y="354" font-family="'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="12">
     <tspan fill="#8B949E">Type </tspan>
     <tspan fill="#56B4E9" font-weight="700">help</tspan>
     <tspan fill="#8B949E"> for commands, </tspan>
