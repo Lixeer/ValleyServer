@@ -1,15 +1,17 @@
+<div align="center">
+
 <table>
   <tr>
-    <td width="136" align="center" valign="middle">
-      <img src="icon-round.png" width="112" alt="ValleyServer" />
+    <td width="132" align="center" valign="middle">
+      <img src="icon-round.png" width="108" alt="ValleyServer" />
     </td>
     <td valign="middle">
-      <h1 style="margin: 0;">ValleyServer</h1>
-      <p>
+      <h1 style="margin: 0 0 6px 0;">ValleyServer</h1>
+      <p style="margin: 0 0 10px 0;">
         <strong>把星露谷搬到服务器上</strong> — 房主下线，农场照常运转，随时连入。<br/>
         <sub>无需 Steam 账号或客户端 · 永久开源免费 · 喜欢游戏请支持正版</sub>
       </p>
-      <p>
+      <p style="margin: 0;">
         <a href="https://github.com/Lixeer/ValleyServer/releases"><img src="https://img.shields.io/github/v/release/Lixeer/ValleyServer?style=flat-square&color=4F7942&label=Release" alt="Release" /></a>
         <a href="LICENSE"><img src="https://img.shields.io/github/license/Lixeer/ValleyServer?style=flat-square&color=6B4423&label=License" alt="License" /></a>
         <a href="https://github.com/Lixeer/ValleyServer/stargazers"><img src="https://img.shields.io/github/stars/Lixeer/ValleyServer?style=flat-square&color=D4A017&label=Stars" alt="Stars" /></a>
@@ -19,55 +21,68 @@
   </tr>
 </table>
 
-```text
-$ ./ValleyServer
-[World] Loaded 'PelicanFarm' (Year 1 · Spring 1 · 06:00)
-[Clock] Paused — waiting for first farmer to join
-[Net]   Listening on UDP 24642  (type `help` for commands)
-```
+<br/>
+
+<img src="docs/img/cli-preview.svg" width="760" alt="ValleyServer CLI Startup" />
+
+</div>
 
 ---
 
-### 两条主线，按需自取
+### 两条主线
+
+<div align="center">
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <h3>3.x · 原生无头端 <code>实验性</code></h3>
-      <p>不启动游戏画面，直接驱动游戏程序集跑成真正的无头服务端——<b>更省内存、更低门槛、开包即跑</b>。</p>
+    <th width="50%" align="left">
+      3.x · 原生无头服务端 &nbsp;
+      <img src="https://img.shields.io/badge/活跃开发-实验性-4F7942?style=flat-square" valign="middle" alt="实验性" />
+    </th>
+    <th width="50%" align="left">
+      2.x · MOD + Docker &nbsp;
+      <img src="https://img.shields.io/badge/维护模式-已冻结-6B7280?style=flat-square" valign="middle" alt="维护模式" />
+    </th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <p><b>不跑游戏画面，直接把星露谷跑成一个纯控制台程序。</b></p>
+      <ul>
+        <li><b>更轻更省</b>：剥离 GUI 与渲染，低内存占用，无人在线时自动暂停游戏时间</li>
+        <li><b>上手简单</b>：自带 .NET 运行时，从 <a href="https://github.com/Lixeer/ValleyServer/releases">Releases</a> 解压直接运行，默认监听 <code>24642/udp</code></li>
+        <li><b>适合人群</b>：想尝鲜轻量化开服、研究多人联机协议或一起参与开发</li>
+      </ul>
       <p>
-        从 <a href="https://github.com/Lixeer/ValleyServer/releases">Releases</a> 下载对应平台的压缩包（已自带 .NET 运行时），解压直接运行即可。首次启动自动生成 <code>config.json</code>，默认端口 <code>24642/udp</code>。
-      </p>
-      <p>
-        适合：尝鲜、轻量化开服、研究联机协议或参与开发。<br/>
-        <a href="docs/v3/README.md"><b>阅读 3.x 文档 →</b></a>
+        <a href="docs/v3/README.md"><b>3.x 使用与构建文档 →</b></a>
       </p>
     </td>
-    <td width="50%" valign="top">
-      <h3>2.x · MOD + Docker <code>维护模式</code></h3>
-      <p>在真实游戏客户端里加载自动化 MOD（自动睡觉、跳过剧情、关闭弹窗），配合容器长期挂机。</p>
-      <pre><code>cd oneclick-script && bash ./run.sh</code></pre>
+    <td valign="top">
+      <p><b>在真实游戏里挂自动化 MOD，打包进容器 24 小时值守。</b></p>
+      <ul>
+        <li><b>完整原版</b>：通过 <code>SMAPI</code> 加载自动睡觉、跳过剧情、关闭弹窗等 MOD 托管房主</li>
+        <li><b>容器部署</b>：执行 <code>cd oneclick-script && bash ./run.sh</code>，浏览器访问 <code>5800</code> 端口（VNC 密码 <code>041041</code>）</li>
+        <li><b>当前状态</b>：仅保留崩溃与兼容性修复；新开长期服也可评估 <a href="https://github.com/stardew-valley-dedicated-server/server">JunimoServer</a></li>
+      </ul>
       <p>
-        启动后打开 <code>http://&lt;IP&gt;:5800</code>（VNC 默认密码 <code>041041</code>），MOD 目录首次为空，需自行放入 <code>ALOS</code> 等 MOD。
-      </p>
-      <p>
-        适合：已在运行的存量服（仅做崩溃与兼容性修复；也可看生态位相近的 <a href="https://github.com/stardew-valley-dedicated-server/server">JunimoServer</a>）。<br/>
-        <a href="docs/v2/README.md"><b>2.x 文档</b></a> · <a href="docs/v2/cookbook.md"><b>Docker 部署手册 →</b></a>
+        <a href="docs/v2/README.md"><b>2.x 文档</b></a> &nbsp;·&nbsp;
+        <a href="docs/v2/cookbook.md"><b>Docker 部署手册 →</b></a>
       </p>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  拿不准选哪条线？看 <a href="docs/version-guide.md"><b>版本选型指南</b></a> &nbsp;|&nbsp;
-  MOD 说明见各目录下的 <code>Mods/*/README.md</code>
-</p>
+<sub>
+  拿不准用哪条线？看 <a href="docs/version-guide.md"><b>版本选型指南</b></a> &nbsp;·&nbsp;
+  各 MOD 说明见 <code>Mods/*/README.md</code>
+</sub>
+
+</div>
 
 ---
 
 ### 交流与反馈
 
-欢迎在仓库提 `Issue` 和 `PR`。本仓库专注服务端与 MOD 本体，**不处理面板适配或第三方部署脚本类需求**；如果你有好用的社区部署方案，欢迎直接提 PR 把链接写进文档。
+欢迎提 `Issue` 和 `PR`。本仓库只关注服务端与 MOD 本体，**不处理面板适配或第三方部署方案类请求**；如果你做了好用的部署工具，欢迎直接提 PR 把项目链接加进文档。
 
 - **QQ 群（当前可加）**：[![QQ群#4](https://img.shields.io/badge/QQ群_%234-点击加入-3B82F6?style=flat-square)](https://qm.qq.com/q/XUzyb67T6C) &nbsp; **版本发布频道**：[![QQ频道](https://img.shields.io/badge/QQ频道-更新订阅-10B981?style=flat-square)](https://pd.qq.com/s/7gut1do04?b=5)
 
