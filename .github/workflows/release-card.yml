@@ -76,9 +76,9 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
           fc-cache -fv
 
-      - name: Install Playwright Core
+      - name: Install Playwright Core & Pixel Font
         run: |
-          npm install --no-save playwright-core
+          npm install --no-save playwright-core @fontsource/fusion-pixel-12px-proportional-sc
           if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/chromium ] && [ ! -x /usr/bin/chromium-browser ]; then
             npx playwright-core install chromium
           fi
@@ -109,3 +109,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$TARGET_TAG" release-cards/*.png --clobber
+
+      - name: Write Job Summary
+        if: inputs.upload_to_release
+        run: |
+          {
+            echo "## Release Cards for \`${TARGET_TAG}\`"
+            echo ""
+            for img in release-cards/*.png; do
+              [ -f "$img" ] || continue
+              name=$(basename "$img")
+              url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TARGET_TAG}/${name}"
+              echo "### ${name}"
+              echo ""
+              echo "![${name}](${url})"
+              echo ""
+              echo "- Direct PNG URL: ${url}"
+              echo ""
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

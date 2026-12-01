@@ -14,6 +14,7 @@
  */
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -321,6 +322,28 @@ function loadIconDataUri(iconPath) {
   return `data:image/png;base64,${buf.toString('base64')}`;
 }
 
+function resolvePixelFontStylesheetHref() {
+  const localCandidate = path.resolve(
+    process.cwd(),
+    'node_modules/@fontsource/fusion-pixel-12px-proportional-sc/index.css',
+  );
+  if (fs.existsSync(localCandidate)) {
+    return pathToFileURL(localCandidate).href;
+  }
+
+  try {
+    const require = createRequire(import.meta.url);
+    const resolved = require.resolve('@fontsource/fusion-pixel-12px-proportional-sc/index.css');
+    if (fs.existsSync(resolved)) {
+      return pathToFileURL(resolved).href;
+    }
+  } catch {
+    // Fallback to CDN when fontsource package is not installed locally (e.g. --html-only preview)
+  }
+
+  return 'https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-12px-proportional-sc/index.css';
+}
+
 function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
   const isZh = locale === 'zh';
   const subtitle = isZh
@@ -337,11 +360,13 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
   const iconHtml = iconDataUri
     ? `<div class="avatar-frame"><img src="${iconDataUri}" alt="ValleyServer" /></div>`
     : '';
+  const pixelFontHref = resolvePixelFontStylesheetHref();
 
   return `<!DOCTYPE html>
 <html lang="${isZh ? 'zh-CN' : 'en'}">
 <head>
   <meta charset="UTF-8" />
+  <link rel="stylesheet" href="${escapeHtml(pixelFontHref)}" />
   <style>
     * {
       box-sizing: border-box;
@@ -350,16 +375,16 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     html, body {
-      width: 760px;
+      width: 820px;
       background: #EDE0C9;
-      font-family: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
       color: #3A2516;
-      -webkit-font-smoothing: antialiased;
+      -webkit-font-smoothing: none;
     }
 
     /* Outer wooden bulletin frame (Stardew Valley parchment notice feel) */
     #card {
-      width: 760px;
+      width: 820px;
       padding: 18px;
       background: #7A4E2A;
       border: 3px solid #4A2C15;
@@ -413,18 +438,19 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .brand-text h1 {
-      font-size: 28px;
-      font-weight: 800;
+      font-size: 36px;
+      font-weight: 400;
       color: #3B2313;
-      letter-spacing: 0.2px;
+      text-shadow: 1px 0 0 #3B2313;
+      letter-spacing: 0.5px;
       line-height: 1.2;
     }
 
     .brand-text .subtitle {
-      margin-top: 4px;
-      font-size: 13.5px;
+      margin-top: 6px;
+      font-size: 12px;
       color: #7D5C3E;
-      font-weight: 500;
+      font-weight: 400;
     }
 
     .release-stamp {
@@ -438,34 +464,36 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       background: #4F7942;
       color: #FFFDF7;
       border: 2px solid #35542B;
-      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
-      font-size: 19px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 24px;
+      font-weight: 400;
+      text-shadow: 1px 0 0 #FFFDF7;
+      letter-spacing: 0.5px;
       line-height: 1.1;
     }
 
     .release-date {
-      margin-top: 7px;
-      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
-      font-size: 12.5px;
+      margin-top: 8px;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 12px;
       color: #846447;
     }
 
     /* Release body */
     .body {
       padding: 24px 2px 10px;
-      font-size: 15.5px;
-      line-height: 1.72;
+      font-size: 18px;
+      line-height: 1.75;
       color: #3D2818;
       word-break: break-word;
       overflow-wrap: anywhere;
     }
 
     .sec-h2 {
-      font-size: 19px;
-      font-weight: 800;
+      font-size: 24px;
+      font-weight: 400;
       color: #3B2313;
+      text-shadow: 1px 0 0 #3B2313;
       margin: 22px 0 10px;
       padding-bottom: 6px;
       border-bottom: 1px dashed #D6BC93;
@@ -476,11 +504,12 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .sec-h3 {
-      font-size: 16.5px;
-      font-weight: 700;
+      font-size: 24px;
+      font-weight: 400;
       color: #462A16;
+      text-shadow: 1px 0 0 #462A16;
       margin: 20px 0 10px;
-      padding: 4px 0 4px 12px;
+      padding: 6px 0 6px 14px;
       border-left: 4px solid #4F7942;
       background: #F3E6CD;
     }
@@ -490,9 +519,10 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .sec-h4 {
-      font-size: 15px;
-      font-weight: 700;
+      font-size: 18px;
+      font-weight: 400;
       color: #5E3B20;
+      text-shadow: 1px 0 0 #5E3B20;
       margin: 14px 0 6px;
     }
 
@@ -529,7 +559,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       content: "";
       position: absolute;
       left: 2px;
-      top: 10px;
+      top: 12px;
       width: 6px;
       height: 6px;
       background: #8B5A2B;
@@ -547,22 +577,23 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
 
     .md-ol > li::marker {
       color: #7A4E2A;
-      font-weight: 700;
+      font-weight: 400;
     }
 
     .body strong {
       color: #2C180B;
-      font-weight: 700;
+      font-weight: 400;
+      text-shadow: 1px 0 0 #2C180B;
     }
 
     .body code {
-      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
-      font-size: 13.5px;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 18px;
       background: #EFE0C4;
       color: #5C3518;
       border: 1px solid #D5BA90;
-      padding: 1px 6px;
-      border-radius: 3px;
+      padding: 0 6px;
+      border-radius: 2px;
     }
 
     .code-block {
@@ -581,7 +612,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       background: transparent;
       border: none;
       padding: 0;
-      font-size: 13px;
+      font-size: 18px;
       color: #462B16;
     }
 
@@ -600,14 +631,15 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .chk {
-      font-family: "JetBrains Mono", monospace;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
       color: #846447;
       margin-right: 2px;
     }
 
     .chk-done {
       color: #4F7942;
-      font-weight: 700;
+      font-weight: 400;
+      text-shadow: 1px 0 0 #4F7942;
     }
 
     .content-hr {
@@ -624,13 +656,13 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 12.5px;
+      font-size: 12px;
       color: #846447;
     }
 
     .footer-repo {
-      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
-      font-weight: 600;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-weight: 400;
       color: #69492C;
     }
   </style>
@@ -697,13 +729,14 @@ async function renderPngs(jobs) {
 
   try {
     const context = await browser.newContext({
-      viewport: { width: 760, height: 600 },
+      viewport: { width: 820, height: 600 },
       deviceScaleFactor: 2,
     });
     const page = await context.newPage();
 
     for (const job of jobs) {
-      await page.goto(pathToFileURL(job.htmlPath).href, { waitUntil: 'load' });
+      await page.goto(pathToFileURL(job.htmlPath).href, { waitUntil: 'networkidle' });
+      await page.evaluate(() => document.fonts.ready);
       const card = page.locator('#card');
       await card.screenshot({ path: job.pngPath, type: 'png' });
       console.log(`Rendered PNG: ${job.pngPath}`);
