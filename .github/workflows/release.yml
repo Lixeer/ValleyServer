@@ -2,6 +2,12 @@ name: Auto Release
 
 on:
   workflow_dispatch: # 支持在 GitHub 网页上手动点击按钮一键发版
+    inputs:
+      version:
+        description: '自定义版本号（如 v3.1.0 或 3.1.0，留空则自动递增最新 v3.* 版本的最后一位）'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write # 必须赋予写权限以允许创建 Tag 和 Release
@@ -17,33 +23,55 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 2. 自动计算下一个版本号并打 Tag
+      # 2. 确定版本号（支持手动指定或自动递增）并打 Tag
       - name: Calculate Next Version Tag
         id: tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           git fetch --tags
-          # 寻找最新符合 v3.* 格式的 Tag
-          LATEST_TAG=$(git tag -l "v3.*" --sort=-v:refname | head -n 1)
-          
-          if [ -z "$LATEST_TAG" ]; then
-            NEW_TAG="v3.0.0"
+          CUSTOM_VERSION=$(echo "$INPUT_VERSION" | xargs)
+
+          if [ -n "$CUSTOM_VERSION" ]; then
+            if [[ "$CUSTOM_VERSION" != v* ]]; then
+              NEW_TAG="v${CUSTOM_VERSION}"
+            else
+              NEW_TAG="$CUSTOM_VERSION"
+            fi
+
+            if ! git check-ref-format "refs/tags/$NEW_TAG"; then
+              echo "::error::Invalid version tag format: $NEW_TAG"
+              exit 1
+            fi
+
+            if git rev-parse -q --verify "refs/tags/$NEW_TAG" >/dev/null; then
+              echo "::error::Tag $NEW_TAG already exists!"
+              exit 1
+            fi
           else
-            VERSION=${LATEST_TAG#v} # 去除 v 前缀 -> 3.0.0
-            IFS='.' read -r -a parts <<< "$VERSION"
-            MAJOR=${parts[0]}
-            MINOR=${parts[1]}
-            PATCH=${parts[2]}
-            NEW_PATCH=$((PATCH + 1))
-            NEW_TAG="v${MAJOR}.${MINOR}.${NEW_PATCH}"
+            # 寻找最新符合 v3.* 格式的 Tag
+            LATEST_TAG=$(git tag -l "v3.*" --sort=-v:refname | head -n 1)
+
+            if [ -z "$LATEST_TAG" ]; then
+              NEW_TAG="v3.0.0"
+            else
+              VERSION=${LATEST_TAG#v} # 去除 v 前缀 -> 3.0.0
+              IFS='.' read -r -a parts <<< "$VERSION"
+              MAJOR=${parts[0]}
+              MINOR=${parts[1]}
+              PATCH=${parts[2]}
+              NEW_PATCH=$((PATCH + 1))
+              NEW_TAG="v${MAJOR}.${MINOR}.${NEW_PATCH}"
+            fi
           fi
-          
+
           echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
-          
+
           # 配置 Git 机器人账户并打上新 Tag 推送
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag $NEW_TAG
-          git push origin $NEW_TAG
+          git tag "$NEW_TAG"
+          git push origin "$NEW_TAG"
 
       # 3. 设置 .NET SDK
       - name: Setup .NET SDK
