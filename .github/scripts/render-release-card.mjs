@@ -375,16 +375,16 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     html, body {
-      width: 820px;
+      width: 780px;
       background: #EDE0C9;
-      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-family: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
       color: #3A2516;
-      -webkit-font-smoothing: none;
+      -webkit-font-smoothing: antialiased;
     }
 
     /* Outer wooden bulletin frame (Stardew Valley parchment notice feel) */
     #card {
-      width: 820px;
+      width: 780px;
       padding: 18px;
       background: #7A4E2A;
       border: 3px solid #4A2C15;
@@ -438,6 +438,8 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .brand-text h1 {
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: none;
       font-size: 36px;
       font-weight: 400;
       color: #3B2313;
@@ -447,10 +449,10 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .brand-text .subtitle {
-      margin-top: 6px;
-      font-size: 12px;
+      margin-top: 4px;
+      font-size: 13.5px;
       color: #7D5C3E;
-      font-weight: 400;
+      font-weight: 500;
     }
 
     .release-stamp {
@@ -465,6 +467,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       color: #FFFDF7;
       border: 2px solid #35542B;
       font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: none;
       font-size: 24px;
       font-weight: 400;
       text-shadow: 1px 0 0 #FFFDF7;
@@ -473,23 +476,25 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .release-date {
-      margin-top: 8px;
-      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-      font-size: 12px;
+      margin-top: 7px;
+      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+      font-size: 12.5px;
       color: #846447;
     }
 
     /* Release body */
     .body {
       padding: 24px 2px 10px;
-      font-size: 18px;
-      line-height: 1.75;
+      font-size: 15.5px;
+      line-height: 1.72;
       color: #3D2818;
       word-break: break-word;
       overflow-wrap: anywhere;
     }
 
     .sec-h2 {
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: none;
       font-size: 24px;
       font-weight: 400;
       color: #3B2313;
@@ -504,6 +509,8 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .sec-h3 {
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: none;
       font-size: 24px;
       font-weight: 400;
       color: #462A16;
@@ -519,10 +526,9 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .sec-h4 {
-      font-size: 18px;
-      font-weight: 400;
+      font-size: 15px;
+      font-weight: 700;
       color: #5E3B20;
-      text-shadow: 1px 0 0 #5E3B20;
       margin: 14px 0 6px;
     }
 
@@ -559,7 +565,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       content: "";
       position: absolute;
       left: 2px;
-      top: 12px;
+      top: 10px;
       width: 6px;
       height: 6px;
       background: #8B5A2B;
@@ -577,23 +583,22 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
 
     .md-ol > li::marker {
       color: #7A4E2A;
-      font-weight: 400;
+      font-weight: 700;
     }
 
     .body strong {
       color: #2C180B;
-      font-weight: 400;
-      text-shadow: 1px 0 0 #2C180B;
+      font-weight: 700;
     }
 
     .body code {
-      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-      font-size: 18px;
+      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+      font-size: 13.5px;
       background: #EFE0C4;
       color: #5C3518;
       border: 1px solid #D5BA90;
-      padding: 0 6px;
-      border-radius: 2px;
+      padding: 1px 6px;
+      border-radius: 3px;
     }
 
     .code-block {
@@ -612,7 +617,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       background: transparent;
       border: none;
       padding: 0;
-      font-size: 18px;
+      font-size: 13px;
       color: #462B16;
     }
 
@@ -631,15 +636,14 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .chk {
-      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
       color: #846447;
       margin-right: 2px;
     }
 
     .chk-done {
       color: #4F7942;
-      font-weight: 400;
-      text-shadow: 1px 0 0 #4F7942;
+      font-weight: 700;
     }
 
     .content-hr {
@@ -656,13 +660,13 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 12px;
+      font-size: 12.5px;
       color: #846447;
     }
 
     .footer-repo {
-      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-      font-weight: 400;
+      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+      font-weight: 600;
       color: #69492C;
     }
   </style>
@@ -729,7 +733,7 @@ async function renderPngs(jobs) {
 
   try {
     const context = await browser.newContext({
-      viewport: { width: 820, height: 600 },
+      viewport: { width: 780, height: 600 },
       deviceScaleFactor: 2,
     });
     const page = await context.newPage();
