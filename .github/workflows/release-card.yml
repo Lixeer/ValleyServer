@@ -97,18 +97,3 @@ jobs:
           name: release-cards-${{ env.TARGET_TAG }}
           path: release-cards/*.png
           retention-days: 14
-
-      - name: Write Job Summary
-        run: |
-          {
-            echo "## Release Cards for \`${TARGET_TAG}\`"
-            echo ""
-            echo "生成的 PNG 卡片已保存至本页底部的 **Artifacts**（\`release-cards-${TARGET_TAG}\`），未上传到 GitHub Release。"
-            echo ""
-            for img in release-cards/*.png; do
-              [ -f "$img" ] || continue
-              name=$(basename "$img")
-              size=$(du -h "$img" | cut -f1)
-              echo "- \`${name}\` (${size})"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
