@@ -1,17 +1,19 @@
-## ALOS (Always On Server) 食用文档
+## ALOS (Always On Server) Documentation
 
-### 😀支持与预支持的功能
-| 功能描述                           | 支持情况 |
-| :--------------------------------- | :------- |
-| 自动正确处理并跳过大部分节日和事件 | ✅        |
-| 无人的情况下自动暂停               | ✅        |
-| 游戏原生暂停bug的补丁              | ✅        |
-| 支持其他Mod的事件                  | ❌        |
-| 有些必须要农场主人接取并完成的任务 | ❌        |
+**English** | [简体中文](README_zh.md)
+
+### 😀 Supported & Planned Features
+| Feature Description                                      | Status |
+| :------------------------------------------------------- | :----- |
+| Automatically handles and skips most festivals & events  | ✅      |
+| Automatically pauses when no players are online          | ✅      |
+| Patch for the vanilla game pause bug                     | ✅      |
+| Events from other MODs                                   | ❌      |
+| Quests that must be accepted/completed by the farm host  | ❌      |
 
 
-### 🥳游戏原生节日事件支持相关
-在源码中，可以看到，目前支持的节日如下
+### 🥳 Vanilla Festival & Event Support
+As seen in the source code, the following festivals and events are currently supported:
 ```csharp
         SDate eggFestival = new SDate(13, "spring");
         SDate dayAfterEggFestival = new SDate(14, "spring");
@@ -24,21 +26,22 @@
         SDate feastOfWinterStar = new SDate(25, "winter");
         SDate granpasGhost = new SDate(1, "spring", 3);
 ```
-| 节日                               | 支持情况 |
-| :--------------------------------- | :------- |
-| `eggFestival(复活节)` | ✅        |
-|`flowerDance(花舞节)`|✅|
-|`luau(夏威夷宴会)`|✅|
-|`stardewValleyFair(星露谷展览会)`|✅|
-|`spiritsEve(万灵节)`|✅|
-|`festivalOfIce(冰雪节)`|✅|
-|`feastOfWinterStar(冬日星盛宴)`|✅|
-|`grampasGhost(第三年爷爷幽灵回来)`|✅|
-|`玩家结婚事件`|❌|
->请查看wiki获取这些节日相关信息，包括但是不限于开始事件结束时间，不要问出`为何bot不参与节日`这种囫囵的问题
-### ⚙️配置文件参数说明
-```json
+| Festival / Event | Status |
+| :--- | :--- |
+| `eggFestival` (Egg Festival) | ✅ |
+| `flowerDance` (Flower Dance) | ✅ |
+| `luau` (Luau) | ✅ |
+| `stardewValleyFair` (Stardew Valley Fair) | ✅ |
+| `spiritsEve` (Spirit's Eve) | ✅ |
+| `festivalOfIce` (Festival of Ice) | ✅ |
+| `feastOfWinterStar` (Feast of the Winter Star) | ✅ |
+| `grampasGhost` (Grandpa's Ghost in Year 3) | ✅ |
+| Player Wedding Event | ❌ |
 
+> Please check the Stardew Valley Wiki for details about these festivals (including start and end times) before asking broad questions like "why doesn't the bot participate in festivals?".
+
+### ⚙️ Configuration Options
+```json
 {
   "serverHotKey": "F9",
   "profitmargin": 100,
@@ -78,40 +81,40 @@
 }
 ```
 
-| 配置项名称 | 配置项作用说明 | 默认值 |
-|-----------|---------------|--------|
-| serverHotKey | Mod启/停热键设置 | F9 |
-| profitmargin | 利润率设置 | 100 |
-| upgradeHouse | 房屋升级等级 | 0 |
-| petname | 宠物名称 | QianWen |
-| farmcavechoicemushrooms | 农场洞穴选择蘑菇（true为蘑菇，false为水果） | true |
-| communitycenterrun | 是否启用社区中心运行模式 | true |
-| timeOfDayToSleep | 每日睡觉时间（24小时制，`2200`表示`22:00`），如果希望早上九点睡觉请填写`0900`，或者使用`alos.go_to_sleep` | 2200 |
-| allowSleepBeforeTimeOfDayToSleep | 是否允许在设定睡觉时间之前睡觉 | false |
-| lockPlayerChests | 是否锁定玩家箱子 | true |
-| clientsCanPause | 客户端是否可以暂停游戏 | false |
-| copyInviteCodeToClipboard | 是否自动复制邀请码到剪贴板 | true |
-| festivalsOn | 是否启用节日活动 | true |
-| eggHuntCountDownConfig | 复活节寻蛋活动倒计时配置（秒） | 60 |
-| flowerDanceCountDownConfig | 花舞节倒计时配置（秒） | 60 |
-| luauSoupCountDownConfig | 夏威夷宴会汤品倒计时配置（秒） | 60 |
-| jellyDanceCountDownConfig | 水母舞倒计时配置（秒） | 60 |
-| grangeDisplayCountDownConfig | 农产品展示倒计时配置（秒） | 60 |
-| iceFishingCountDownConfig | 冰钓倒计时配置（秒） | 60 |
-| endofdayTimeOut | 每日结束超时时间（秒） | 300 |
-| fairTimeOut | 集市超时时间（秒） | 1200 |
-| spiritsEveTimeOut | 幽灵节超时时间（秒） | 900 |
-| winterStarTimeOut | 冬星节超时时间（秒） | 900 |
-| eggFestivalTimeOut | 复活节活动超时时间（秒） | 120 |
-| flowerDanceTimeOut | 花舞节活动超时时间（秒） | 120 |
-| luauTimeOut | 夏威夷宴会超时时间（秒） | 120 |
-| danceOfJelliesTimeOut | 水母舞活动超时时间（秒） | 120 |
-| festivalOfIceTimeOut | 冰雪节活动超时时间（秒） | 120 |
-| warpCoordForFarm | 农场传送坐标（X, Y） | X: 64, Y: 15 |
-| warpCoordForBed | 床铺传送坐标（X, Y） | X: 0, Y: 0 |
+| Option | Description | Default |
+|---|---|---|
+| `serverHotKey` | Hotkey to toggle the MOD on/off | `F9` |
+| `profitmargin` | Profit margin percentage | `100` |
+| `upgradeHouse` | Farmhouse upgrade level | `0` |
+| `petname` | Pet name | `QianWen` |
+| `farmcavechoicemushrooms` | Farm cave choice (`true` for mushrooms, `false` for fruit bats) | `true` |
+| `communitycenterrun` | Whether to take the Community Center route | `true` |
+| `timeOfDayToSleep` | Daily sleep time (24-hour format, e.g., `2200` for `22:00`; use `0900` for 9:00 AM, or trigger `alos.go_to_sleep`) | `2200` |
+| `allowSleepBeforeTimeOfDayToSleep` | Allow sleeping before `timeOfDayToSleep` | `false` |
+| `lockPlayerChests` | Lock player chests | `true` |
+| `clientsCanPause` | Allow connected clients to pause the game | `false` |
+| `copyInviteCodeToClipboard` | Automatically copy the invite code to the clipboard | `true` |
+| `festivalsOn` | Enable automated festival handling | `true` |
+| `eggHuntCountDownConfig` | Egg Hunt countdown duration (seconds) | `60` |
+| `flowerDanceCountDownConfig` | Flower Dance countdown duration (seconds) | `60` |
+| `luauSoupCountDownConfig` | Luau soup countdown duration (seconds) | `60` |
+| `jellyDanceCountDownConfig` | Dance of the Moonlight Jellies countdown duration (seconds) | `60` |
+| `grangeDisplayCountDownConfig` | Grange Display countdown duration (seconds) | `60` |
+| `iceFishingCountDownConfig` | Ice Fishing countdown duration (seconds) | `60` |
+| `endofdayTimeOut` | End-of-day timeout (seconds) | `300` |
+| `fairTimeOut` | Stardew Valley Fair timeout (seconds) | `1200` |
+| `spiritsEveTimeOut` | Spirit's Eve timeout (seconds) | `900` |
+| `winterStarTimeOut` | Feast of the Winter Star timeout (seconds) | `900` |
+| `eggFestivalTimeOut` | Egg Festival timeout (seconds) | `120` |
+| `flowerDanceTimeOut` | Flower Dance timeout (seconds) | `120` |
+| `luauTimeOut` | Luau timeout (seconds) | `120` |
+| `danceOfJelliesTimeOut` | Dance of the Moonlight Jellies timeout (seconds) | `120` |
+| `festivalOfIceTimeOut` | Festival of Ice timeout (seconds) | `120` |
+| `warpCoordForFarm` | Farm warp coordinates (`X`, `Y`) | `X: 64, Y: 15` |
+| `warpCoordForBed` | Bed warp coordinates (`X`, `Y`) | `X: 0, Y: 0` |
 
 
-### ⚠️
-- 在历史版本中,由于某些**使用姿势**、**偶然因素**、**API更新**~~(其实是代码写的不完整--)~~。出现了Mod无法使用，或者崩溃等等问题，请提交详细的issues帮助我们修复这些bug。
--  如果遇到不会使用，或者某些细节问题，请您耐心查看文档，亦可以再社群中向其他玩家和开发者寻求帮助，前提是给予他们足够的尊敬以及详尽的细节，他们是很乐意为您提供免费且力所能及的服务。不过在此之前，阅读[HTAQ](https://github.com/ryanhanwu/How-To-Ask-Questions-The-Smart-Way/blob/main/README-zh_CN.md)并不是什么坏处
-- 本Mod基于[perkmi/Always-On-Server-for-Multiplayer](https://github.com/perkmi/Always-On-Server-for-Multiplayer/tree/master)进行二次开发，采用MIT+附加协议的方式进行分发，使用该mod进行商业用途时请署名原仓库地址
+### ⚠️ Notes
+- In past versions, misuse, edge cases, or API updates caused the MOD to fail or crash. Please open a detailed issue so we can track and fix bugs.
+- If you run into usage questions or details, please read the documentation patiently or ask other players and developers in the community with sufficient respect and details — they are happy to help for free when they can. Reading [How To Ask Questions The Smart Way](http://www.catb.org/~esr/faqs/smart-questions.html) beforehand is always helpful.
+- This MOD is a derivative work based on [perkmi/Always-On-Server-for-Multiplayer](https://github.com/perkmi/Always-On-Server-for-Multiplayer/tree/master) and is distributed under MIT plus additional terms. Commercial use requires attributing the original repository.

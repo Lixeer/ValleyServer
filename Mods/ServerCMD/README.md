@@ -1,18 +1,20 @@
 ## ServerCMD
 
-在无头（无图形界面）服务器环境下执行控制指令的模组。
+**English** | [简体中文](README_zh.md)
 
-### 指令列表
+A MOD for executing server control commands in a headless (no-GUI) server environment.
 
-| 指令 | 说明 |
+### Commands
+
+| Command | Description |
 | :--- | :--- |
-| `ServerCMD.load_save <save_name>` | 加载存档（参数为存档名称） |
-| `ServerCMD.set_multiplayermode <mode_id>` | 设置联机模式（0: 关闭，1: 本地联机，2: 网络联机） |
-| `ServerCMD.get_save_list` | 获取存档列表 |
-| `ServerCMD.get_save_path` | 获取存档路径 |
-| `ServerCMD.new_save` | 创建新存档 |
-| `ServerCMD.tp` | 传送主机（未完成） |
+| `ServerCMD.load_save <save_name>` | Load a save by name |
+| `ServerCMD.set_multiplayermode <mode_id>` | Set multiplayer mode (`0`: off, `1`: LAN, `2`: online) |
+| `ServerCMD.get_save_list` | List available saves |
+| `ServerCMD.get_save_path` | Print the save directory path |
+| `ServerCMD.new_save` | Create a new save |
+| `ServerCMD.tp` | Teleport host (unfinished) |
 
-### 使用方式
+### Usage
 
-在 SMAPI 控制台中输入上述指令即可；也可以配合 [ChatCommand](../ChatCommand/README.md) 在游戏内聊天框中以 `!cmd>` 前缀执行。
+Enter any of the commands above in the SMAPI console, or pair with [ChatCommand](../ChatCommand/README.md) to run them from the in-game chat box with the `!cmd>` prefix.

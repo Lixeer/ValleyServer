@@ -1,5 +1,7 @@
-# ValleyServer 3.x 源码
+# ValleyServer 3.x Source Code
 
-本目录是 [3.x 主线](../../docs/v3/README.md)（反编译 / mock 协议服务端）的源码。
+**English** | [简体中文](README_zh.md)
 
-构建步骤、配置项、源码结构、当前进度与已知限制，请见 **[docs/v3/README.md](../../docs/v3/README.md)**。
+This directory contains the source code for the [3.x mainline](../../docs/v3/README.md) (decompiled / mock protocol server).
+
+For build steps, configuration options, source layout, current progress, and known limitations, see **[docs/v3/README.md](../../docs/v3/README.md)**.

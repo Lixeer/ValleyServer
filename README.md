@@ -8,14 +8,14 @@
     <td valign="middle">
       <h1 style="margin: 0 0 6px 0;">ValleyServer</h1>
       <p style="margin: 0 0 10px 0;">
-        <strong>把星露谷搬到服务器上</strong> — 房主下线，农场照常运转，随时连入。<br/>
-        <sub>无需 Steam 账号或客户端 · 永久开源免费 · 喜欢游戏请支持正版</sub>
+        <strong>Move Stardew Valley onto a server</strong> — the farm stays online and joinable anytime, even when the host is away.<br/>
+        <sub>No Steam account or client required · Free and open source forever · Please support the official game</sub>
       </p>
       <p style="margin: 0;">
         <a href="https://github.com/Lixeer/ValleyServer/releases"><img src="https://img.shields.io/github/v/release/Lixeer/ValleyServer?style=flat-square&color=4F7942&label=Release" alt="Release" /></a>
         <a href="LICENSE"><img src="https://img.shields.io/github/license/Lixeer/ValleyServer?style=flat-square&color=6B4423&label=License" alt="License" /></a>
         <a href="https://github.com/Lixeer/ValleyServer/stargazers"><img src="https://img.shields.io/github/stars/Lixeer/ValleyServer?style=flat-square&color=D4A017&label=Stars" alt="Stars" /></a>
-        <a href="README_en.md"><img src="https://img.shields.io/badge/Lang-English-2F363D?style=flat-square" alt="English" /></a>
+        <a href="README_zh.md"><img src="https://img.shields.io/badge/Lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2F363D?style=flat-square" alt="简体中文" /></a>
       </p>
     </td>
   </tr>
@@ -29,81 +29,81 @@
 
 ---
 
-### 两条主线
+### Two Mainlines
 
 <div align="center">
 
 <table>
   <tr>
     <th width="50%" align="left">
-      3.x · 原生无头服务端 &nbsp;
-      <img src="https://img.shields.io/badge/活跃开发-实验性-4F7942?style=flat-square" valign="middle" alt="实验性" />
+      3.x · Native Headless Server &nbsp;
+      <img src="https://img.shields.io/badge/Active%20Dev-Experimental-4F7942?style=flat-square" valign="middle" alt="Experimental" />
     </th>
     <th width="50%" align="left">
       2.x · MOD + Docker &nbsp;
-      <img src="https://img.shields.io/badge/维护模式-已冻结-6B7280?style=flat-square" valign="middle" alt="维护模式" />
+      <img src="https://img.shields.io/badge/Maintenance-Frozen-6B7280?style=flat-square" valign="middle" alt="Maintenance Mode" />
     </th>
   </tr>
   <tr>
     <td valign="top">
-      <p><b>不跑游戏画面，直接把星露谷跑成一个纯控制台程序。</b></p>
+      <p><b>Run Stardew Valley as a pure console application with no game GUI.</b></p>
       <ul>
-        <li><b>更轻更省</b>：剥离 GUI 与渲染，低内存占用，无人在线时自动暂停游戏时间</li>
-        <li><b>上手简单</b>：自带 .NET 运行时，从 <a href="https://github.com/Lixeer/ValleyServer/releases">Releases</a> 解压直接运行，默认监听 <code>24642/udp</code></li>
-        <li><b>适合人群</b>：想尝鲜轻量化开服、研究多人联机协议或一起参与开发</li>
+        <li><b>Lighter &amp; leaner</b>: strips GUI and rendering for low memory usage, automatically pausing game time when nobody is online</li>
+        <li><b>Easy to start</b>: bundles the .NET runtime — download from <a href="https://github.com/Lixeer/ValleyServer/releases">Releases</a>, extract and run; listens on <code>24642/udp</code> by default</li>
+        <li><b>Best for</b>: trying out lightweight hosting, studying the multiplayer protocol, or contributing to development</li>
       </ul>
       <p>
-        <a href="docs/v3/README.md"><b>3.x 使用与构建文档 →</b></a>
+        <a href="docs/v3/README.md"><b>3.x Usage &amp; Build Docs →</b></a>
       </p>
     </td>
     <td valign="top">
-      <p><b>在真实游戏里挂自动化 MOD，打包进容器 24 小时值守。</b></p>
+      <p><b>Run automation MODs inside the real game client, packaged in Docker for 24/7 hosting.</b></p>
       <ul>
-        <li><b>完整原版</b>：通过 <code>SMAPI</code> 加载自动睡觉、跳过剧情、关闭弹窗等 MOD 托管房主</li>
-        <li><b>容器部署</b>：执行 <code>cd oneclick-script && bash ./run.sh</code>，浏览器访问 <code>5800</code> 端口（VNC 密码 <code>041041</code>）</li>
-        <li><b>当前状态</b>：仅保留崩溃与兼容性修复；新开长期服也可评估 <a href="https://github.com/stardew-valley-dedicated-server/server">JunimoServer</a></li>
+        <li><b>Full vanilla</b>: loads auto-sleep, cutscene-skip, and dialog-dismiss MODs via <code>SMAPI</code> to manage the host</li>
+        <li><b>Container deployment</b>: run <code>cd oneclick-script && bash ./run.sh</code>, then open port <code>5800</code> in your browser (VNC password <code>041041</code>)</li>
+        <li><b>Current status</b>: crash and compatibility fixes only; for new long-term servers, also consider <a href="https://github.com/stardew-valley-dedicated-server/server">JunimoServer</a></li>
       </ul>
       <p>
-        <a href="docs/v2/README.md"><b>2.x 文档</b></a> &nbsp;·&nbsp;
-        <a href="docs/v2/cookbook.md"><b>Docker 部署手册 →</b></a>
+        <a href="docs/v2/README.md"><b>2.x Docs</b></a> &nbsp;·&nbsp;
+        <a href="docs/v2/cookbook.md"><b>Docker Cookbook →</b></a>
       </p>
     </td>
   </tr>
 </table>
 
 <sub>
-  拿不准用哪条线？看 <a href="docs/version-guide.md"><b>版本选型指南</b></a> &nbsp;·&nbsp;
-  各 MOD 说明见 <code>Mods/*/README.md</code>
+  Not sure which mainline to pick? See the <a href="docs/version-guide.md"><b>Version Guide</b></a> &nbsp;·&nbsp;
+  Individual MOD docs are in <code>Mods/*/README.md</code>
 </sub>
 
 </div>
 
 ---
 
-### 交流与反馈
+### Community & Feedback
 
-欢迎提 `Issue` 和 `PR`。本仓库只关注服务端与 MOD 本体，**不处理面板适配或第三方部署方案类请求**；如果你做了好用的部署工具，欢迎直接提 PR 把项目链接加进文档。
+Issues and pull requests are welcome. This repository focuses strictly on the server and MODs themselves and **does not handle requests for control-panel integrations or third-party deployment setups**; if you build a great deployment tool, feel free to open a PR adding your project link to the docs.
 
-- **QQ 群（当前可加）**：[![QQ群#4](https://img.shields.io/badge/QQ群_%234-点击加入-3B82F6?style=flat-square)](https://qm.qq.com/q/XUzyb67T6C) &nbsp; **版本发布频道**：[![QQ频道](https://img.shields.io/badge/QQ频道-更新订阅-10B981?style=flat-square)](https://pd.qq.com/s/7gut1do04?b=5)
+- **QQ Group (open)**: [![QQ Group #4](https://img.shields.io/badge/QQ%20Group_%234-Join-3B82F6?style=flat-square)](https://qm.qq.com/q/XUzyb67T6C) &nbsp; **Release Announcements**: [![QQ Channel](https://img.shields.io/badge/QQ%20Channel-Releases-10B981?style=flat-square)](https://pd.qq.com/s/7gut1do04?b=5)
 
 <details>
-<summary>已满的历史 QQ 群（#1 – #3）</summary>
+<summary>Full QQ Groups (#1 – #3)</summary>
 <br/>
-<a href="https://qm.qq.com/q/vfn1YWMCRM"><img src="https://img.shields.io/badge/QQ群_%233-已满-6B7280?style=flat-square" alt="QQ群#3" /></a>
-<a href="https://qm.qq.com/q/KhXvEqsw8g"><img src="https://img.shields.io/badge/QQ群_%232-已满-6B7280?style=flat-square" alt="QQ群#2" /></a>
-<a href="https://qm.qq.com/q/Q8QaovnQWG"><img src="https://img.shields.io/badge/QQ群_%231-已满-6B7280?style=flat-square" alt="QQ群#1" /></a>
+<a href="https://qm.qq.com/q/vfn1YWMCRM"><img src="https://img.shields.io/badge/QQ%20Group_%233-Full-6B7280?style=flat-square" alt="QQ Group #3" /></a>
+<a href="https://qm.qq.com/q/KhXvEqsw8g"><img src="https://img.shields.io/badge/QQ%20Group_%232-Full-6B7280?style=flat-square" alt="QQ Group #2" /></a>
+<a href="https://qm.qq.com/q/Q8QaovnQWG"><img src="https://img.shields.io/badge/QQ%20Group_%231-Full-6B7280?style=flat-square" alt="QQ Group #1" /></a>
 </details>
 
 ---
 
-### 致谢、协议与支持
+### Credits, License & Support
 
-感谢 [Stardew Valley](https://www.stardewvalley.net) 带来的好游戏，以及 [SMAPI](https://github.com/Pathoschild/StardewModdingAPI)、[stardew-multiplayer-docker](https://github.com/printfuck/stardew-multiplayer-docker)、[JunimoServer](https://github.com/stardew-valley-dedicated-server/server) 社区的启发与生态支持。
+Thanks to [Stardew Valley](https://www.stardewvalley.net) for creating such a wonderful game, and to [SMAPI](https://github.com/Pathoschild/StardewModdingAPI), [stardew-multiplayer-docker](https://github.com/printfuck/stardew-multiplayer-docker), and [JunimoServer](https://github.com/stardew-valley-dedicated-server/server) for inspiration and ecosystem support.
 
-项目基于 [Apache License 2.0](LICENSE) 开源。`Mods/` 下部分二次开发作品遵循原协议（如 [`ALOS`](Mods/ALOS/README.md) 基于 [perkmi/Always-On-Server-for-Multiplayer](https://github.com/perkmi/Always-On-Server-for-Multiplayer)，商用需署名原仓库），Release 中打包的第三方 MOD 版权归原作者所有。
+This project is open source under the [Apache License 2.0](LICENSE). Some derivative works under `Mods/` follow their original licenses (for instance, [`ALOS`](Mods/ALOS/README.md) is based on [perkmi/Always-On-Server-for-Multiplayer](https://github.com/perkmi/Always-On-Server-for-Multiplayer) and requires attributing the original repository for commercial use). Third-party MODs bundled in Releases remain the copyright of their respective authors.
 
 <details>
-<summary>贡献者 &amp; Star 趋势</summary>
+<summary>Contributors &amp; Star History</summary>
 <br/>
 <a href="https://github.com/Lixeer/ValleyServer/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Lixeer/ValleyServer" alt="Contributors" />
@@ -115,7 +115,7 @@
 </details>
 
 <details>
-<summary>请作者喝杯咖啡（微信赞赏）</summary>
+<summary>Buy the author a coffee (WeChat Tip)</summary>
 <br/>
-<img src="docs/img/vx_pay.jpg" width="220" alt="微信赞赏码" />
+<img src="docs/img/vx_pay.jpg" width="220" alt="WeChat donation QR code" />
 </details>

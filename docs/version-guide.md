@@ -1,22 +1,24 @@
-# ValleyServer 版本指南（2.x vs 3.x）
+# ValleyServer Version Guide (2.x vs 3.x)
 
-ValleyServer 存在 **2.x** 与 **3.x** 两条主线，二者在实现原理与代码位置上完全不同。本页只做选型对比；各主线的完整文档见 [2.x 文档](v2/README.md) 与 [3.x 文档](v3/README.md)。
+**English** | [简体中文](version-guide_zh.md)
 
-## 对比一览
+ValleyServer maintains two mainlines — **2.x** and **3.x** — which differ completely in architecture and codebase location. This page only compares the two options; see the [2.x documentation](v2/README.md) and [3.x documentation](v3/README.md) for full details.
 
-| 维度 | 2.x（MOD + Docker） | 3.x（反编译 / mock 协议端） |
+## Side-by-Side Comparison
+
+| Dimension | 2.x (MOD + Docker) | 3.x (Decompiled / Mock Protocol Server) |
 | :--- | :--- | :--- |
-| 原理 | 真实客户端 + `SMAPI` + 自动化 MOD | 加载反编译程序集 + 反射 / mock，无 GUI |
-| 代码位置 | `Mods/`、`oneclick-script/` | `src/ValleyServer/` |
-| 是否依赖游戏客户端 | 是 | 否（仅依赖反编译 DLL 与 `Content`） |
-| 是否有 GUI | 是（可后台 + VNC） | 无 GUI，纯无头 |
-| 稳定性 | 高，但已冻结（仅修复性维护） | 低（实验性） |
-| 版本号 | `v2.x` | `v3.x` |
-| 推荐给新用户 | 否 | 仅限尝鲜 / 研究 |
-| 完整文档 | [2.x 文档](v2/README.md) | [3.x 文档](v3/README.md) |
+| Approach | Real game client + `SMAPI` + automation MODs | Decompiled assemblies + reflection / mocking, no GUI |
+| Code location | `Mods/`, `oneclick-script/` | `src/ValleyServer/` |
+| Requires game client | Yes | No (only decompiled DLLs & `Content`) |
+| Has GUI | Yes (backgroundable + VNC) | No GUI, purely headless |
+| Stability | High, but frozen (maintenance fixes only) | Low (experimental) |
+| Version | `v2.x` | `v3.x` |
+| Recommended for new users | No | Only for experimentation / research |
+| Full docs | [2.x documentation](v2/README.md) | [3.x documentation](v3/README.md) |
 
-## 我该用哪个？
+## Which One Should I Use?
 
-- **已经有一台在跑的 2.x 服务器** → 保持现状，参考 [2.x 文档](v2/README.md) 与 [Docker 部署手册](v2/cookbook.md)；遇到崩溃类问题仍可提交 `issue`。
-- **想尝鲜无头方案，或对协议 / 反编译感兴趣** → 进入 [3.x 文档](v3/README.md)，并加入 QQ 群 / 提交 `issue`（3.x 仍是实验性的，请勿用于生产）。
-- **需要长期稳定的生产环境** → 目前两条主线都不是理想答案：2.x 已冻结、3.x 未成熟。可以先评估生态位相近的 [JunimoServer](https://github.com/stardew-valley-dedicated-server/server)，或关注 3.x 的[当前进度](v3/README.md#当前进度)。
+- **Already running a 2.x server** -> Stay on your current setup and refer to the [2.x documentation](v2/README.md) and [Docker Cookbook](v2/cookbook.md); you can still open an `issue` if you hit a crash.
+- **Want to try a headless server or explore the protocol / decompilation** -> Head to the [3.x documentation](v3/README.md) and join the QQ group or open an `issue` (3.x is still experimental — do not use in production).
+- **Need a long-term, production-stable server** -> Neither mainline is ideal right now: 2.x is frozen and 3.x is not mature yet. Consider [JunimoServer](https://github.com/stardew-valley-dedicated-server/server), or track 3.x's [current progress](v3/README.md#current-progress).

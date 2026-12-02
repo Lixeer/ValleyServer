@@ -1,9 +1,11 @@
 ## CommandWebUI
 
-### 功能介绍
-将控制台输出重定向至`websocketIO`，因此可以在浏览器中使用`SMAPI 控制台`,也可以编写`websocket`反向代理软件接收信息流达到接入其他应用的目的
+**English** | [简体中文](README_zh.md)
 
-### 配置文件相关
+### Overview
+Redirects console output over `WebsocketIO` so you can use the `SMAPI` console directly in a web browser, or connect a WebSocket reverse proxy / external application to consume the console stream.
+
+### Configuration
 ```cs
 namespace CommandWebUI
 {
@@ -17,13 +19,13 @@ namespace CommandWebUI
 }
 ```
 
-| 配置项名称 | 配置项作用说明 | 默认值 |
-|-----------|---------------|--------|
-| Port | Web UI 服务器监听端口号 | 29103 |
-| AccessToken | Web UI 访问令牌（用于身份验证） | set_your_own_token_please |
-| IndexPage | Web UI 主页文件名 | index-sv2.html |
-| LoginPage | Web UI 登录页面文件名 | login.html |
+| Option | Description | Default |
+|---|---|---|
+| `Port` | Listening port for the Web UI server | `29103` |
+| `AccessToken` | Access token used for Web UI login authentication | `set_your_own_token_please` |
+| `IndexPage` | Filename of the Web UI main page | `index-sv2.html` |
+| `LoginPage` | Filename of the Web UI login page | `login.html` |
 
->`IndexPage`和`LoginPage`都可以通过自己编写达到自定义风格的目的。
+> Both `IndexPage` and `LoginPage` can be customized by editing or replacing the HTML files.
 
->出于安全考虑，我们设置一个简单的登录认证通过`AccessToken`设置登录的密钥，但是这种加密方式对`websocketIO`无效，单纯是在浏览器中的页面验证，如果`Token`泄露或者获取到`WebsokcetIO`终结点，将会获取到控制台权限，由于本Mods使用了`System.Net.HttpLister`,在`window`系统下该mod必须以管理员身份运行才能正常使用，以及`smapi`有运行`c#`代码的能力，故本mod存在渗透风险，请谨慎使用
+> **Security Warning**: Basic login authentication is provided via `AccessToken`, but this check only protects the browser login page and does **not** secure the raw `WebsocketIO` endpoint itself. Anyone who obtains the `AccessToken` or reaches the `WebsocketIO` endpoint directly gains full console control. Because this MOD uses `System.Net.HttpListener`, it must be run as Administrator on Windows, and because `SMAPI` can execute C# code, this MOD introduces remote code execution / security risks — use with caution.

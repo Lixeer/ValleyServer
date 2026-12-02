@@ -1,8 +1,10 @@
 ## ChangeServerPort
 
-修改 Stardew Valley 服务器的端口号。
+**English** | [简体中文](README_zh.md)
 
-### 配置文件相关
+Changes the listening port of the Stardew Valley server.
+
+### Configuration
 
 ```json
 {
@@ -10,8 +12,8 @@
 }
 ```
 
-| 配置项名称 | 配置项作用说明 | 默认值 |
+| Option | Description | Default |
 | :--- | :--- | :--- |
-| `port` | 服务器监听端口号 | `5885` |
+| `port` | Server listening port | `5885` |
 
-修改配置后重启游戏即可生效。请确保新端口已在宿主机 / 防火墙 / 容器端口映射中正确放行。
+Restart the game after editing the configuration for changes to take effect. Make sure the new port is allowed through your host firewall and container port mappings.
