@@ -294,7 +294,10 @@ function cleanSectionMarkdown(md) {
  * Split a bilingual release body (separated by `---`) into Chinese and English parts.
  */
 function splitBilingualSections(body) {
-  const normalized = body.replace(/\r\n/g, '\n').trim();
+  const normalized = body
+    .replace(/\r\n/g, '\n')
+    .replace(/<details\b[\s\S]*?<\/details>/gi, '')
+    .trim();
   const parts = normalized.split(/\n\s*---+\s*\n/);
 
   if (parts.length >= 2) {
@@ -375,7 +378,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     html, body {
-      width: 780px;
+      width: 820px;
       background: #EDE0C9;
       font-family: "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
       color: #3A2516;
@@ -384,7 +387,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
 
     /* Outer wooden bulletin frame (Stardew Valley parchment notice feel) */
     #card {
-      width: 780px;
+      width: 820px;
       padding: 18px;
       background: #7A4E2A;
       border: 3px solid #4A2C15;
@@ -485,8 +488,10 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     /* Release body */
     .body {
       padding: 24px 2px 10px;
-      font-size: 15.5px;
-      line-height: 1.72;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: none;
+      font-size: 18px;
+      line-height: 1.75;
       color: #3D2818;
       word-break: break-word;
       overflow-wrap: anywhere;
@@ -526,9 +531,10 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .sec-h4 {
-      font-size: 15px;
-      font-weight: 700;
+      font-size: 18px;
+      font-weight: 400;
       color: #5E3B20;
+      text-shadow: 1px 0 0 #5E3B20;
       margin: 14px 0 6px;
     }
 
@@ -565,7 +571,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       content: "";
       position: absolute;
       left: 2px;
-      top: 10px;
+      top: 12px;
       width: 6px;
       height: 6px;
       background: #8B5A2B;
@@ -583,22 +589,23 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
 
     .md-ol > li::marker {
       color: #7A4E2A;
-      font-weight: 700;
+      font-weight: 400;
     }
 
     .body strong {
       color: #2C180B;
-      font-weight: 700;
+      font-weight: 400;
+      text-shadow: 1px 0 0 #2C180B;
     }
 
     .body code {
-      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
-      font-size: 13.5px;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 18px;
       background: #EFE0C4;
       color: #5C3518;
       border: 1px solid #D5BA90;
-      padding: 1px 6px;
-      border-radius: 3px;
+      padding: 0 6px;
+      border-radius: 2px;
     }
 
     .code-block {
@@ -617,7 +624,7 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
       background: transparent;
       border: none;
       padding: 0;
-      font-size: 13px;
+      font-size: 18px;
       color: #462B16;
     }
 
@@ -636,14 +643,15 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     }
 
     .chk {
-      font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+      font-family: "Fusion Pixel 12px Proportional SC", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
       color: #846447;
       margin-right: 2px;
     }
 
     .chk-done {
       color: #4F7942;
-      font-weight: 700;
+      font-weight: 400;
+      text-shadow: 1px 0 0 #4F7942;
     }
 
     .content-hr {
@@ -733,7 +741,7 @@ async function renderPngs(jobs) {
 
   try {
     const context = await browser.newContext({
-      viewport: { width: 780, height: 600 },
+      viewport: { width: 820, height: 600 },
       deviceScaleFactor: 2,
     });
     const page = await context.newPage();

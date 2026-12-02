@@ -17,14 +17,9 @@ on:
           - zh
           - en
         default: both
-      upload_to_release:
-        description: '是否自动将生成的 PNG 卡片上传为该 Release 的附件'
-        required: false
-        type: boolean
-        default: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   render-card:
@@ -103,28 +98,17 @@ jobs:
           path: release-cards/*.png
           retention-days: 14
 
-      - name: Upload Card PNG(s) to GitHub Release
-        if: inputs.upload_to_release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$TARGET_TAG" release-cards/*.png --clobber
-
       - name: Write Job Summary
-        if: inputs.upload_to_release
         run: |
           {
             echo "## Release Cards for \`${TARGET_TAG}\`"
             echo ""
+            echo "生成的 PNG 卡片已保存至本页底部的 **Artifacts**（\`release-cards-${TARGET_TAG}\`），未上传到 GitHub Release。"
+            echo ""
             for img in release-cards/*.png; do
               [ -f "$img" ] || continue
               name=$(basename "$img")
-              url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TARGET_TAG}/${name}"
-              echo "### ${name}"
-              echo ""
-              echo "![${name}](${url})"
-              echo ""
-              echo "- Direct PNG URL: ${url}"
-              echo ""
+              size=$(du -h "$img" | cut -f1)
+              echo "- \`${name}\` (${size})"
             done
           } >> "$GITHUB_STEP_SUMMARY"

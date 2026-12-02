@@ -105,18 +105,19 @@ jobs:
             --self-contained true \
             -o publish/linux-x64
 
-      # 7. 打包 ZIP（可执行文件和 Content 同级处于压缩包根目录）
-      - name: Package Artifacts into ZIP
+      # 7. 打包 ZIP（附带版本号，可执行文件和 Content 同级处于压缩包根目录）并生成 SHA256 校验和
+      - name: Package Artifacts & Generate SHA256 Checksums
         run: |
-          cd publish/win-x64
-          zip -r ../../ValleyServer-win-x64.zip .
-          cd ../../
-          
-          cd publish/linux-x64
-          zip -r ../../ValleyServer-linux-x64.zip .
-          cd ../../
+          WIN_ZIP="ValleyServer-${NEW_TAG}-win-x64.zip"
+          LINUX_ZIP="ValleyServer-${NEW_TAG}-linux-x64.zip"
 
-      # 8. 生成双语 Release 说明模板
+          (cd publish/win-x64 && zip -r "../../${WIN_ZIP}" .)
+          (cd publish/linux-x64 && zip -r "../../${LINUX_ZIP}" .)
+
+          sha256sum "${WIN_ZIP}" "${LINUX_ZIP}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # 8. 生成双语 Release 说明模板（附加 SHA256 折叠校验块）
       - name: Generate Release Body Template
         run: |
           cat << 'EOF' > release_body.md
@@ -135,9 +136,20 @@ jobs:
 
 
           ### 🐛 Bug Fixes
+
+          <details>
+          <summary>🔐 SHA256 Checksums</summary>
+
+          ```text
+          EOF
+          cat SHA256SUMS.txt >> release_body.md
+          cat << 'EOF' >> release_body.md
+          ```
+
+          </details>
           EOF
 
-      # 9. 创建 Release 并上传 ZIP 附件
+      # 9. 创建 Release 并上传 ZIP 附件与 SHA256SUMS.txt
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -147,5 +159,6 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            ValleyServer-win-x64.zip
-            ValleyServer-linux-x64.zip
+            ValleyServer-${{ env.NEW_TAG }}-win-x64.zip
+            ValleyServer-${{ env.NEW_TAG }}-linux-x64.zip
+            SHA256SUMS.txt
