@@ -2,6 +2,7 @@
 
 using System;
 using System.Threading;
+using HeadlessServer.Cli.Tui;
 using Lidgren.Network;
 using StardewValley;
 
@@ -79,7 +80,10 @@ namespace HeadlessServer
             AppDomain.CurrentDomain.ProcessExit += (_, _) => RequestGracefulShutdown("process exit");
 
             Banner.PrintReady(startupClock.Elapsed, peerConfig.Port, SaveManager.ActiveWorldFolder, config.World.MaxFarmhands);
-            ConsoleCommandReader.Start(CommandRegistry.AllNames);
+
+            // The dashboard owns the keyboard while it is active; otherwise use the plain reader.
+            if (!TuiApp.TryStart(args, CommandRegistry.AllNames()))
+                ConsoleCommandReader.Start(CommandRegistry.AllNames);
 
             SimulationLoop.RunUntilShutdown(gameServer, shutdown.Token);
             PerformGracefulShutdown(gameServer);

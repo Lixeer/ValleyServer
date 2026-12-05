@@ -35,6 +35,16 @@ namespace HeadlessServer
         /// <summary>True while the reader thread is able to accept input.</summary>
         public static bool IsActive => isActive;
 
+        /// <summary>
+        /// Queues one command line for the simulation thread. Used by the full-screen TUI,
+        /// which owns the keyboard while it is active.
+        /// </summary>
+        internal static void Enqueue(string line)
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+                pendingLines.Enqueue(line);
+        }
+
         /// <summary>Starts the reader thread once. Repeated calls are ignored.</summary>
         /// <param name="completions">Supplies command names for Tab completion.</param>
         public static void Start(Func<IEnumerable<string>>? completions = null)

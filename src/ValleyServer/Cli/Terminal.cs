@@ -6,6 +6,16 @@ using System.Text;
 namespace HeadlessServer.Cli
 {
     /// <summary>
+    /// Destination for console lines. The full-screen TUI installs one so every existing
+    /// <c>Terminal.WriteLine</c> caller is captured into a panel instead of tearing through
+    /// the alternate screen.
+    /// </summary>
+    public interface IConsoleSink
+    {
+        void WriteLine(string text);
+    }
+
+    /// <summary>
     /// Owns the process console: colour capability detection, a single output lock, and the
     /// optional live input prompt pinned to the bottom line.
     ///
@@ -30,6 +40,12 @@ namespace HeadlessServer.Cli
 
         /// <summary>Lock shared by every component that writes to the console.</summary>
         internal static object Sync => sync;
+
+        /// <summary>
+        /// When set (the TUI installs one), every line is diverted there instead of stdout.
+        /// Prompt handling is suspended too: the TUI owns the whole screen.
+        /// </summary>
+        public static IConsoleSink? Sink { get; set; }
 
         /// <summary>
         /// Detects colour support once. Colour is disabled by <c>--no-color</c>, the
@@ -64,6 +80,13 @@ namespace HeadlessServer.Cli
         /// <summary>Writes one line, temporarily lifting the live prompt out of the way.</summary>
         public static void WriteLine(string text = "")
         {
+            IConsoleSink? sink = Sink;
+            if (sink != null)
+            {
+                sink.WriteLine(text);
+                return;
+            }
+
             lock (sync)
             {
                 ClearPromptLine();
@@ -77,6 +100,13 @@ namespace HeadlessServer.Cli
         /// <summary>Writes text without a trailing newline (only safe while no live prompt is shown).</summary>
         public static void Write(string text)
         {
+            IConsoleSink? sink = Sink;
+            if (sink != null)
+            {
+                sink.WriteLine(text);
+                return;
+            }
+
             lock (sync)
             {
                 Console.Out.Write(text);

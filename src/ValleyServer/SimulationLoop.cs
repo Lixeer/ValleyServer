@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using HeadlessServer.Cli.Tui;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Locations;
@@ -63,6 +64,7 @@ namespace HeadlessServer
             {
                 // Execute queued operator console commands on the authoritative simulation thread.
                 Program.PumpConsoleCommands();
+                TuiApp.Tick(gameServer);
 
                 long nowMs = stopwatch.ElapsedMilliseconds;
                 if (nowMs - lastTickMs >= MsPerTick)
