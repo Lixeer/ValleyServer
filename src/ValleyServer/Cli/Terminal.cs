@@ -42,7 +42,10 @@ namespace HeadlessServer.Cli
                 return;
             initialized = true;
 
-            try { Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false); }
+            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            try { Console.OutputEncoding = utf8NoBom; }
+            catch { /* Some hosts refuse encoding changes; keep the default. */ }
+            try { Console.InputEncoding = utf8NoBom; }
             catch { /* Some hosts refuse encoding changes; keep the default. */ }
 
             IsInteractive = !Console.IsOutputRedirected;

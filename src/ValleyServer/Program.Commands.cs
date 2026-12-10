@@ -1,7 +1,9 @@
 #pragma warning disable SYSLIB0050
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using StardewValley;
 
 namespace HeadlessServer
@@ -63,6 +65,33 @@ namespace HeadlessServer
                 handler: SetWorldDate));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "setweather",
+                usage: "setweather <sun|rain|storm|wind|snow|greenrain>",
+                description: "Change today's active Valley weather and broadcast it to connected players.",
+                handler: SetWorldWeather,
+                aliases: new[] { "weather" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "give",
+                usage: "give <player|@a|@p> <item> [amount] [quality]",
+                description: "Give items by ID or Chinese/English name (e.g. give @a 避雷针 5, give Alice (O)787 10).",
+                handler: args => GiveItemsCommand(gameServer, args)));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "searchitem",
+                usage: "searchitem <keyword>",
+                description: "Search item IDs by Chinese or English name (e.g. searchitem 电池).",
+                handler: SearchItemsCommand,
+                aliases: new[] { "items", "itemsearch" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "money",
+                usage: "money [+amount|-amount|amount]",
+                description: "Show, add (+N), subtract (-N), or set team gold (e.g. money +10000, money 50000).",
+                handler: MoneyCommand,
+                aliases: new[] { "gold" }));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "loglevel",
                 usage: "loglevel [level]",
                 description: "Show or change the console log level (trace, debug, info, warn, error).",
@@ -84,16 +113,16 @@ namespace HeadlessServer
                 !int.TryParse(args[1], out int day) ||
                 day < 1 || day > 28)
             {
-                Log.Warn("Commands", "Usage: setdate <spring|summer|fall|winter> <1-28> [600-2500]");
+                Log.Warn("Commands", "Usage: setdate <spring|summer|fall|winter> <1-28> [600-2600]");
                 return;
             }
 
             int time = Game1.timeOfDay;
             if (args.Length >= 3)
             {
-                if (!int.TryParse(args[2], out time) || time < 600 || time > 2500)
+                if (!int.TryParse(args[2], out time) || time < 600 || time > 2600 || time % 100 >= 60)
                 {
-                    Log.Warn("Commands", "Invalid time; expected 600..2500 (e.g. 900 for 09:00).");
+                    Log.Warn("Commands", "Invalid time; expected 600..2600 with minutes 00..59 (e.g. 900 for 09:00, 2550 for 01:50 AM).");
                     return;
                 }
             }
@@ -101,11 +130,32 @@ namespace HeadlessServer
             Game1.season = season;
             Game1.dayOfMonth = day;
             Game1.timeOfDay = time;
+            SimulationLoop.ResetClockAccumulator();
+            WorldManager.SyncWeatherForCurrentDate();
             HeadlessEventCoordinator.SyncForCurrentDay();
             Game1.netWorldState.Value.UpdateFromGame1();
             GameInternals.Multiplayer.UpdateLate(forceSync: true);
-            Log.Info("Commands", $"Date updated -> {Calendar()}" +
+            Log.Info("Commands", $"Date updated -> {Calendar()} [Weather: {WorldManager.DescribeCurrentWeather()}]" +
                 (HeadlessEventCoordinator.IsFestivalDay ? $" [Festival: {HeadlessEventCoordinator.TodaysFestivalName}]" : ""));
+        }
+
+        private static void SetWorldWeather(string[] args)
+        {
+            if (args.Length == 0)
+            {
+                Log.Info("Commands", $"Current weather: {WorldManager.DescribeCurrentWeather()} (tomorrow: {Game1.weatherForTomorrow ?? "Sun"})");
+                return;
+            }
+
+            if (!WorldManager.TryParseWeatherId(args[0], out string weatherId))
+            {
+                Log.Warn("Commands", "Usage: setweather <sun|rain|storm|wind|snow|greenrain>");
+                return;
+            }
+
+            WorldManager.ApplyWeatherById(weatherId);
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            Log.Info("Commands", $"Weather updated -> {WorldManager.DescribeCurrentWeather()}");
         }
 
         private static void SetLogLevel(string[] args)
@@ -138,6 +188,7 @@ namespace HeadlessServer
             ConsoleUi.Heading("Status");
             ConsoleUi.Field("World", Style.Paint(SaveManager.ActiveWorldFolder, Style.BrightWhite));
             ConsoleUi.Field("Date", Calendar());
+            ConsoleUi.Field("Weather", WorldManager.DescribeCurrentWeather());
             if (HeadlessEventCoordinator.IsFestivalDay)
             {
                 ConsoleUi.Field("Festival", Style.Paint(
@@ -188,6 +239,244 @@ namespace HeadlessServer
                 }).ToList());
             }
             ConsoleUi.Line();
+        }
+
+        private static void GiveItemsCommand(HeadlessGameServer gameServer, string[] args)
+        {
+            if (args.Length < 2)
+            {
+                Log.Warn("Commands", "Usage: give <player|@a|@p> <item> [amount] [0|1|2|4|silver|gold|iridium]");
+                return;
+            }
+
+            List<Farmer> targets = ResolveTargetFarmers(gameServer, args[0]);
+            if (targets.Count == 0)
+            {
+                Log.Warn("Commands", gameServer.ActivePeerCount == 0
+                    ? "No players are currently online."
+                    : $"No online player matched '{args[0]}'. Use 'status' to view online players, or '@a' for everyone.");
+                return;
+            }
+
+            int amount = 1;
+            int quality = 0;
+            int itemEndExclusive = args.Length;
+
+            if (args.Length >= 4 &&
+                TryParseItemQuality(args[^1], out int parsedQuality) &&
+                int.TryParse(args[^2], out int parsedAmtWithQual) &&
+                parsedAmtWithQual > 0)
+            {
+                quality = parsedQuality;
+                amount = parsedAmtWithQual;
+                itemEndExclusive = args.Length - 2;
+            }
+            else if (args.Length >= 3 &&
+                     int.TryParse(args[^1], out int parsedAmt) &&
+                     parsedAmt > 0)
+            {
+                amount = parsedAmt;
+                itemEndExclusive = args.Length - 1;
+            }
+
+            string itemQuery = string.Join(" ", args[1..itemEndExclusive]);
+            if (!ItemSearchCatalog.TryResolveItem(itemQuery, out CatalogItemEntry? entry) || entry == null)
+            {
+                Log.Warn("Commands", $"Unknown item '{itemQuery}'. Try 'searchitem <keyword>' to look up item IDs.");
+                return;
+            }
+
+            Item? probe = ItemRegistry.Create(entry.QualifiedItemId, 1, quality, allowNull: true);
+            if (probe == null)
+            {
+                Log.Warn("Commands", $"Failed to instantiate item '{entry.QualifiedItemId}'.");
+                return;
+            }
+
+            int maxStack = Math.Max(1, probe.maximumStackSize());
+            int cappedAmount = maxStack == 1
+                ? Math.Clamp(amount, 1, 36)
+                : Math.Clamp(amount, 1, 9999);
+
+            foreach (Farmer target in targets)
+            {
+                GameLocation loc = target.currentLocation
+                    ?? Game1.getLocationFromName(target.homeLocation.Value)
+                    ?? Game1.getFarm();
+                Vector2 dropPixel = target.getStandingPosition();
+
+                int remaining = cappedAmount;
+                while (remaining > 0)
+                {
+                    int chunk = Math.Min(remaining, maxStack);
+                    Item stackItem = ItemRegistry.Create(entry.QualifiedItemId, chunk, quality);
+                    var debris = new Debris(stackItem, dropPixel, dropPixel)
+                    {
+                        chunksMoveTowardPlayer = true
+                    };
+                    debris.player.Value = target;
+                    loc.debris.Add(debris);
+                    remaining -= chunk;
+                }
+            }
+
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            string recipientLabel = string.Join(", ", targets.Select(t => t.Name));
+            string qualityTag = quality > 0 ? $" (Q={quality})" : "";
+            Log.Info("Commands", $"Gave {cappedAmount}x {ItemSearchCatalog.FormatLabel(entry)}{qualityTag} -> {recipientLabel}");
+        }
+
+        private static void SearchItemsCommand(string[] args)
+        {
+            if (args.Length == 0)
+            {
+                Log.Warn("Commands", "Usage: searchitem <keyword> (e.g. searchitem 避雷针, searchitem sword)");
+                return;
+            }
+
+            string keyword = string.Join(" ", args);
+            IReadOnlyList<CatalogItemEntry> matches = ItemSearchCatalog.Search(keyword, limit: 15);
+            if (matches.Count == 0)
+            {
+                Log.Info("Commands", $"No items matched '{keyword}'.");
+                return;
+            }
+
+            ConsoleUi.Heading("Items", $"({matches.Count} match{(matches.Count == 1 ? "" : "es")} for '{keyword}')");
+            ConsoleUi.Table(
+                new[] { "ID", "Chinese", "English" },
+                matches.Select(m => (IReadOnlyList<string>)new[]
+                {
+                    Style.Paint(m.QualifiedItemId, Style.Cyan),
+                    string.IsNullOrEmpty(m.ChineseName) ? "-" : Style.Paint(m.ChineseName, Style.BrightWhite),
+                    Style.Paint(m.EnglishName, Style.Gray)
+                }).ToList());
+            ConsoleUi.Line();
+        }
+
+        private static void MoneyCommand(string[] args)
+        {
+            FarmerTeam? team = Game1.player?.team;
+            if (team == null)
+                return;
+
+            if (args.Length == 0)
+            {
+                Log.Info("Commands", $"Current team money: {team.money.Value:N0}g");
+                return;
+            }
+
+            string op = args[0].Trim();
+            int value;
+            bool isDelta;
+
+            if (op.Equals("add", StringComparison.OrdinalIgnoreCase) && args.Length >= 2 && int.TryParse(args[1], out value))
+            {
+                isDelta = true;
+            }
+            else if (op.Equals("set", StringComparison.OrdinalIgnoreCase) && args.Length >= 2 && int.TryParse(args[1], out value))
+            {
+                isDelta = false;
+            }
+            else if ((op.StartsWith('+') || op.StartsWith('-')) && int.TryParse(op, out value))
+            {
+                isDelta = true;
+            }
+            else if (int.TryParse(op, out value))
+            {
+                isDelta = false;
+            }
+            else
+            {
+                Log.Warn("Commands", "Usage: money [+amount|-amount|amount] (e.g. money +10000, money 50000)");
+                return;
+            }
+
+            int before = team.money.Value;
+            team.money.Value = isDelta
+                ? Math.Max(0, before + value)
+                : Math.Max(0, value);
+
+            if (team.useSeparateWallets.Value)
+            {
+                foreach (Farmer f in Game1.otherFarmers.Values)
+                {
+                    if (isDelta)
+                        team.AddIndividualMoney(f, value);
+                    else
+                        team.SetIndividualMoney(f, Math.Max(0, value));
+                }
+            }
+
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            Log.Info("Commands", $"Team money updated: {before:N0}g -> {team.money.Value:N0}g");
+        }
+
+        private static List<Farmer> ResolveTargetFarmers(HeadlessGameServer gameServer, string selector)
+        {
+            var online = new List<Farmer>();
+            foreach (long peerId in gameServer.ActivePeers.Keys)
+            {
+                if (Game1.otherFarmers.TryGetValue(peerId, out Farmer? f) && f != null)
+                    online.Add(f);
+            }
+
+            if (online.Count == 0)
+                return online;
+
+            string sel = selector.Trim();
+            if (sel is "@a" or "*" or "all")
+                return online;
+
+            if (sel is "@p")
+                return new List<Farmer> { online[0] };
+
+            if (sel is "@r")
+                return new List<Farmer> { online[Random.Shared.Next(online.Count)] };
+
+            if (long.TryParse(sel, out long exactId))
+            {
+                Farmer? byId = online.FirstOrDefault(f => f.UniqueMultiplayerID == exactId);
+                if (byId != null)
+                    return new List<Farmer> { byId };
+            }
+
+            Farmer? exactName = online.FirstOrDefault(f => string.Equals(f.Name, sel, StringComparison.OrdinalIgnoreCase));
+            if (exactName != null)
+                return new List<Farmer> { exactName };
+
+            Farmer? prefixName = online.FirstOrDefault(f => (f.Name ?? "").StartsWith(sel, StringComparison.OrdinalIgnoreCase));
+            return prefixName != null ? new List<Farmer> { prefixName } : new List<Farmer>();
+        }
+
+        private static bool TryParseItemQuality(string raw, out int quality)
+        {
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "0":
+                case "normal":
+                case "普通":
+                    quality = 0;
+                    return true;
+                case "1":
+                case "silver":
+                case "银":
+                    quality = 1;
+                    return true;
+                case "2":
+                case "gold":
+                case "金":
+                    quality = 2;
+                    return true;
+                case "4":
+                case "iridium":
+                case "铱":
+                    quality = 4;
+                    return true;
+                default:
+                    quality = 0;
+                    return false;
+            }
         }
 
         internal static void PumpConsoleCommands()

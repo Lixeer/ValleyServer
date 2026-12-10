@@ -53,6 +53,8 @@ namespace HeadlessServer
         public sealed class SimulationSection
         {
             public int MillisecondsPerTenMinutes { get; set; } = 7000;
+            public int PassoutGraceMilliseconds { get; set; } = 10000;
+            public int PassoutKickTimeoutMilliseconds { get; set; } = 15000;
         }
 
         public sealed class PathsSection

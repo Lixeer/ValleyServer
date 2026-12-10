@@ -601,19 +601,21 @@ namespace HeadlessServer
                 if (Game1.timeOfDayAfterFade > 0)
                 {
                     int targetTime = Game1.timeOfDayAfterFade;
-                    Game1.timeOfDayAfterFade = 0;
+                    Game1.timeOfDayAfterFade = -1;
                     int minutesPassed = Utility.CalculateMinutesBetweenTimes(prevTime, targetTime);
                     Game1.timeOfDay = targetTime;
+                    SimulationLoop.ResetClockAccumulator();
 
                     if (minutesPassed > 0)
                     {
                         foreach (GameLocation loc in Game1.locations)
                         {
                             if (loc == null) continue;
+                            try { loc.passTimeForObjects(minutesPassed); } catch { }
                             try { loc.timeUpdate(minutesPassed); } catch { }
                         }
                     }
-                    Log.Info("Festival", $"Post-event clock advanced: {prevTime:0000} -> {Game1.timeOfDay:0000}.");
+                    Log.Info("Festival", $"Post-event clock advanced: {prevTime:0000} -> {Game1.timeOfDay:0000} (+{minutesPassed}m).");
                 }
 
                 try { Game1.CurrentEvent?.cleanup(); } catch { }

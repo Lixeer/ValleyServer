@@ -9,6 +9,7 @@ using System.Threading;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Locations;
+using StardewValley.Network;
 
 namespace HeadlessServer
 {
@@ -50,6 +51,12 @@ namespace HeadlessServer
         {
             _clockAccumulatorMs = 0;
             Log.Info("Clock", $"Paused at {Game1.timeOfDay} (no active players online).");
+        }
+
+        public static void ResetClockAccumulator()
+        {
+            _clockAccumulatorMs = 0;
+            _lastLoggedTimeOfDay = Game1.timeOfDay;
         }
 
         public static void RunUntilShutdown(HeadlessGameServer gameServer, CancellationToken shutdownToken)
@@ -98,9 +105,9 @@ namespace HeadlessServer
             //      walk in straight lines, updates currentLocationRef, MagneticRadius buffs/rings, and tool NetEvents!).
             UpdateOnlineFarmers(simTime);
 
-            // 2. Advance world clock ONLY while at least one authenticated farmhand is online
-            //    and no festival is active (festivals freeze time until endBehaviors jumps to 22:00/24:00).
-            if (gameServer.ActivePeerCount > 0 && !Game1.isFestival())
+            // 2. Advance world clock ONLY while at least one authenticated farmhand is online,
+            //    no festival/wedding/overnight transition is active, and world time is not paused.
+            if (ShouldAdvanceClock(gameServer))
             {
                 if (_discardNextElapsed)
                 {
@@ -146,12 +153,33 @@ namespace HeadlessServer
             }
         }
 
+        private static bool ShouldAdvanceClock(HeadlessGameServer gameServer)
+        {
+            if (gameServer.ActivePeerCount <= 0 || OvernightCoordinator.IsActive)
+                return false;
+
+            if (Game1.isFestival() || (Game1.CurrentEvent?.isWedding ?? false))
+                return false;
+
+            NetWorldState? ws = Game1.netWorldState?.Value;
+            if (ws != null && (ws.IsPaused || ws.IsTimePaused))
+                return false;
+
+            return true;
+        }
+
         private static void AdvanceGameClock(long elapsedMs)
         {
+            if (Game1.timeOfDay >= 2600)
+            {
+                _clockAccumulatorMs = 0;
+                return;
+            }
+
             long msPerTenMinutes = ServerConfig.Current.Simulation.MillisecondsPerTenMinutes;
             _clockAccumulatorMs += elapsedMs;
 
-            while (_clockAccumulatorMs >= msPerTenMinutes)
+            while (_clockAccumulatorMs >= msPerTenMinutes && Game1.timeOfDay < 2600)
             {
                 _clockAccumulatorMs -= msPerTenMinutes;
 
@@ -163,12 +191,31 @@ namespace HeadlessServer
                     minutes -= 60;
                 }
                 Game1.timeOfDay = Math.Min(hours * 100 + minutes, 2600);
+                if (Game1.timeOfDay >= 2600)
+                    _clockAccumulatorMs = 0;
+
                 RunTenMinuteWorldUpdate();
             }
         }
 
         private static void RunTenMinuteWorldUpdate()
         {
+            if (Game1.isLightning && Game1.timeOfDay < 2400)
+            {
+                try
+                {
+                    Utility.performLightningUpdate(Game1.timeOfDay);
+                }
+                catch (Exception ex)
+                {
+                    if (!_loggedTenMinErrors.TryGetValue("Lightning", out string? prev) || prev != ex.Message)
+                    {
+                        _loggedTenMinErrors["Lightning"] = ex.Message;
+                        Log.Warn("Lightning", $"performLightningUpdate({Game1.timeOfDay}) failed: {ex.Message}");
+                    }
+                }
+            }
+
             foreach (GameLocation? location in Game1.locations)
             {
                 if (location == null)

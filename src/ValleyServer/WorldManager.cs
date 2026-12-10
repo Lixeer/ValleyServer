@@ -123,15 +123,17 @@ namespace HeadlessServer
             if (saveToLoad != null && SaveManager.LoadWorldSave(saveToLoad))
             {
                 // SaveManager restored calendar, locations, team, world state, and farmhands.
+                EnsureWeatherConsistencyAfterLoad();
             }
             else
             {
                 SaveManager.ActiveWorldFolder = SaveManager.CurrentSaveFolderName;
                 Game1.updateCellarAssignments();
+                InitializeWeatherForNewWorld();
                 Log.Info("World", $"Created fresh world '{SaveManager.ActiveWorldFolder}': " +
                                   $"seed={Game1.uniqueIDForThisGame}, cabins={CountCabins(farm)}, " +
                                   $"preallocatedFarmhands={Game1.netWorldState.Value.farmhandData.Count()}, " +
-                                  $"DaysPlayed={Game1.stats.DaysPlayed}.");
+                                  $"DaysPlayed={Game1.stats.DaysPlayed}, weather={DescribeCurrentWeather()}.");
             }
 
             // Ensure there are enough cabins/unclaimed farmhand slots up to configured StartingCabins/MaxFarmhands
@@ -308,6 +310,182 @@ namespace HeadlessServer
 
         private static int CountCabins(Farm farm) =>
             farm.buildings.Count(b => b.GetIndoors() is Cabin);
+
+        public static void InitializeWeatherForNewWorld()
+        {
+            try
+            {
+                Game1.weatherForTomorrow = "Sun";
+                Game1.UpdateWeatherForNewDay();
+                Game1.ApplyWeatherForNewDay();
+                Game1.netWorldState.Value.UpdateFromGame1();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Weather", $"Failed to initialize Day 1 weather: {ex.Message}");
+            }
+        }
+
+        public static void EnsureWeatherConsistencyAfterLoad()
+        {
+            if (Game1.netWorldState?.Value == null)
+                return;
+
+            LocationWeather def = Game1.netWorldState.Value.GetWeatherForLocation("Default");
+            def.IsRaining = Game1.isRaining;
+            def.IsLightning = Game1.isLightning;
+            def.IsSnowing = Game1.isSnowing;
+            def.IsDebrisWeather = Game1.isDebrisWeather;
+            def.IsGreenRain = Game1.isGreenRain;
+            if (string.IsNullOrEmpty(def.Weather))
+            {
+                def.Weather = def.IsGreenRain ? "GreenRain"
+                    : def.IsLightning ? "Storm"
+                    : def.IsRaining ? "Rain"
+                    : def.IsSnowing ? "Snow"
+                    : def.IsDebrisWeather ? "Wind"
+                    : Utility.isFestivalDay(Game1.dayOfMonth, Game1.season) ? "Festival"
+                    : "Sun";
+            }
+            if (string.IsNullOrEmpty(Game1.weatherForTomorrow))
+                Game1.weatherForTomorrow = string.IsNullOrEmpty(def.WeatherForTomorrow) ? "Sun" : def.WeatherForTomorrow;
+
+            Game1.netWorldState.Value.UpdateFromGame1();
+        }
+
+        public static void SyncWeatherForCurrentDate()
+        {
+            if (Game1.netWorldState?.Value == null)
+                return;
+
+            Game1.netWorldState.Value.UpdateFromGame1();
+            LocationWeather def = Game1.netWorldState.Value.GetWeatherForLocation("Default");
+            string current = def.Weather ?? "Sun";
+
+            string targetWeather;
+            if (Utility.isFestivalDay(Game1.dayOfMonth, Game1.season))
+                targetWeather = "Festival";
+            else if (Utility.isGreenRainDay(Game1.dayOfMonth, Game1.season))
+                targetWeather = "GreenRain";
+            else if (Game1.season == Season.Summer && Game1.dayOfMonth % 13 == 0)
+                targetWeather = "Storm";
+            else if (current is "Festival" or "GreenRain" ||
+                     (current == "Snow" && Game1.season != Season.Winter) ||
+                     (current is "Rain" or "Storm" && Game1.season == Season.Winter))
+                targetWeather = "Sun";
+            else
+                targetWeather = current;
+
+            ApplyWeatherById(targetWeather);
+        }
+
+        public static bool TryParseWeatherId(string raw, out string canonicalId)
+        {
+            switch ((raw ?? "").Trim().ToLowerInvariant())
+            {
+                case "sun":
+                case "clear":
+                case "sunny":
+                    canonicalId = "Sun";
+                    return true;
+                case "rain":
+                case "rainy":
+                    canonicalId = "Rain";
+                    return true;
+                case "storm":
+                case "stormy":
+                case "lightning":
+                case "thunder":
+                    canonicalId = "Storm";
+                    return true;
+                case "wind":
+                case "windy":
+                case "debris":
+                    canonicalId = "Wind";
+                    return true;
+                case "snow":
+                case "snowy":
+                    canonicalId = "Snow";
+                    return true;
+                case "greenrain":
+                case "green_rain":
+                    canonicalId = "GreenRain";
+                    return true;
+                case "festival":
+                    canonicalId = "Festival";
+                    return true;
+                default:
+                    canonicalId = "Sun";
+                    return false;
+            }
+        }
+
+        public static void ApplyWeatherById(string weatherId)
+        {
+            if (Game1.netWorldState?.Value == null)
+                return;
+
+            LocationWeather def = Game1.netWorldState.Value.GetWeatherForLocation("Default");
+            string prevTomorrow = string.IsNullOrEmpty(def.WeatherForTomorrow) ? "Sun" : def.WeatherForTomorrow;
+
+            def.WeatherForTomorrow = weatherId;
+            def.InitializeDayWeather();
+            switch (weatherId)
+            {
+                case "Rain":
+                    def.IsRaining = true;
+                    break;
+                case "Storm":
+                    def.IsRaining = true;
+                    def.IsLightning = true;
+                    break;
+                case "Wind":
+                    def.IsDebrisWeather = true;
+                    break;
+                case "Snow":
+                    def.IsSnowing = true;
+                    break;
+                case "GreenRain":
+                    def.IsGreenRain = true;
+                    break;
+            }
+
+            WorldDate tomorrow = new WorldDate(Game1.Date);
+            tomorrow.TotalDays++;
+            string tomorrowForecast = Game1.getWeatherModificationsForDate(tomorrow, prevTomorrow);
+            def.WeatherForTomorrow = string.IsNullOrEmpty(tomorrowForecast) ? "Sun" : tomorrowForecast;
+            Game1.weatherForTomorrow = def.WeatherForTomorrow;
+
+            if (Game1.locationContextData != null)
+            {
+                foreach (var pair in Game1.locationContextData)
+                {
+                    if (pair.Value.CopyWeatherFromLocation == "Default")
+                    {
+                        try
+                        {
+                            Game1.netWorldState.Value.GetWeatherForLocation(pair.Key).CopyFrom(def);
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            Game1.ApplyWeatherForNewDay();
+            Game1.netWorldState.Value.UpdateFromGame1();
+        }
+
+        public static string DescribeCurrentWeather()
+        {
+            LocationWeather? def = Game1.netWorldState?.Value?.GetWeatherForLocation("Default");
+            string weather = def?.Weather ?? (Game1.isGreenRain ? "GreenRain"
+                : Game1.isLightning ? "Storm"
+                : Game1.isRaining ? "Rain"
+                : Game1.isSnowing ? "Snow"
+                : Game1.isDebrisWeather ? "Wind"
+                : "Sun");
+            return string.IsNullOrEmpty(weather) ? "Sun" : weather;
+        }
 
         public static void LogWorldSnapshot(string tag, bool force = false)
         {
