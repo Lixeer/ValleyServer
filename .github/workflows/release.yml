@@ -72,7 +72,8 @@ jobs:
 
           # MSBuild -p:Version 要求以数字版本号开头（如 3.1.2 或 3.1.2-beta.1）；
           # 若自定义 Tag 非标准数字格式，则降级仅写入 InformationalVersion 避免编译失败
-          if [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]]; then
+          SEMVER_REGEX='^[0-9]+\.[0-9]+(\.[0-9]+)?(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$'
+          if [[ "$RELEASE_VERSION" =~ $SEMVER_REGEX ]]; then
             DOTNET_VERSION_PROP="-p:Version=${RELEASE_VERSION}"
           else
             DOTNET_VERSION_PROP="-p:InformationalVersion=${RELEASE_VERSION}"
@@ -143,10 +144,11 @@ jobs:
           fi
 
           if [ -n "$COMMITS" ]; then
+            FIX_REGEX='^([Ff][Ii][Xx]|[Bb][Uu][Gg][Ff][Ii][Xx]|[Hh][Oo][Tt][Ff][Ii][Xx])(\([^)]*\))?!?:'
             while IFS=$'\t' read -r hash subject; do
               [ -z "$hash" ] && continue
               line="- ${subject} (\`${hash}\`)"
-              if [[ "$subject" =~ ^([Ff][Ii][Xx]|[Bb][Uu][Gg][Ff][Ii][Xx]|[Hh][Oo][Tt][Ff][Ii][Xx])(\([^)]*\))?!?: ]]; then
+              if [[ "$subject" =~ $FIX_REGEX ]]; then
                 FIXES="${FIXES}${line}"$'\n'
               else
                 FEATURES="${FEATURES}${line}"$'\n'
