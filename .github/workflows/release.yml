@@ -23,7 +23,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 2. 确定版本号（支持手动指定或自动递增）并打 Tag
+      # 2. 确定上一个版本 Tag 与本次目标版本号（支持手动指定或自动递增）
       - name: Calculate Next Version Tag
         id: tag
         env:
@@ -31,6 +31,9 @@ jobs:
         run: |
           git fetch --tags
           CUSTOM_VERSION=$(echo "$INPUT_VERSION" | xargs)
+
+          # 查找上次发布 Tag（优先取当前分支历史中最近的 v* Tag）
+          PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || git tag -l "v*" --sort=-v:refname | head -n 1 || true)
 
           if [ -n "$CUSTOM_VERSION" ]; then
             if [[ "$CUSTOM_VERSION" != v* ]]; then
@@ -56,22 +59,30 @@ jobs:
               NEW_TAG="v3.0.0"
             else
               VERSION=${LATEST_TAG#v} # 去除 v 前缀 -> 3.0.0
-              IFS='.' read -r -a parts <<< "$VERSION"
-              MAJOR=${parts[0]}
-              MINOR=${parts[1]}
-              PATCH=${parts[2]}
+              IFS='.' read -r -a parts <<< "${VERSION%%-*}"
+              MAJOR=${parts[0]:-3}
+              MINOR=${parts[1]:-0}
+              PATCH=${parts[2]:-0}
               NEW_PATCH=$((PATCH + 1))
               NEW_TAG="v${MAJOR}.${MINOR}.${NEW_PATCH}"
             fi
           fi
 
-          echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
+          RELEASE_VERSION="${NEW_TAG#v}"
 
-          # 配置 Git 机器人账户并打上新 Tag 推送
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "$NEW_TAG"
-          git push origin "$NEW_TAG"
+          # MSBuild -p:Version 要求以数字版本号开头（如 3.1.2 或 3.1.2-beta.1）；
+          # 若自定义 Tag 非标准数字格式，则降级仅写入 InformationalVersion 避免编译失败
+          if [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]]; then
+            DOTNET_VERSION_PROP="-p:Version=${RELEASE_VERSION}"
+          else
+            DOTNET_VERSION_PROP="-p:InformationalVersion=${RELEASE_VERSION}"
+          fi
+
+          echo "PREV_TAG=$PREV_TAG" >> "$GITHUB_ENV"
+          echo "NEW_TAG=$NEW_TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=$RELEASE_VERSION" >> "$GITHUB_ENV"
+          echo "DOTNET_VERSION_PROP=$DOTNET_VERSION_PROP" >> "$GITHUB_ENV"
+          echo "Previous tag: ${PREV_TAG:-<none>}, Next tag: $NEW_TAG, dotnet prop: $DOTNET_VERSION_PROP"
 
       # 3. 设置 .NET SDK
       - name: Setup .NET SDK
@@ -87,22 +98,24 @@ jobs:
           unzip -q content.zip -d src/ValleyServer/Content
           rm content.zip
 
-      # 5. 发布 Windows x64 独立版本
+      # 5. 发布 Windows x64 独立版本（写入程序集版本号）
       - name: Publish Windows x64
         run: |
           dotnet publish src/ValleyServer/ValleyServer.csproj \
             -c Release \
             -r win-x64 \
             --self-contained true \
+            "${DOTNET_VERSION_PROP}" \
             -o publish/win-x64
 
-      # 6. 发布 Linux x64 独立版本
+      # 6. 发布 Linux x64 独立版本（写入程序集版本号）
       - name: Publish Linux x64
         run: |
           dotnet publish src/ValleyServer/ValleyServer.csproj \
             -c Release \
             -r linux-x64 \
             --self-contained true \
+            "${DOTNET_VERSION_PROP}" \
             -o publish/linux-x64
 
       # 7. 打包 ZIP（附带版本号，可执行文件和 Content 同级处于压缩包根目录）并生成 SHA256 校验和
@@ -117,39 +130,70 @@ jobs:
           sha256sum "${WIN_ZIP}" "${LINUX_ZIP}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      # 8. 生成双语 Release 说明模板（附加 SHA256 折叠校验块）
+      # 8. 智能抓取上次 Release 至本次的 Commit 并按双语模板生成 Release 说明
       - name: Generate Release Body Template
         run: |
-          cat << 'EOF' > release_body.md
-          ## 新版本发布
+          FEATURES=""
+          FIXES=""
 
-          ### 🚀 特性更新
+          if [ -n "$PREV_TAG" ]; then
+            COMMITS=$(git log --no-merges --pretty=format:"%h%x09%s" "${PREV_TAG}..HEAD")
+          else
+            COMMITS=$(git log --no-merges -n 20 --pretty=format:"%h%x09%s")
+          fi
 
-          ### 🐛 Bug 修复
+          if [ -n "$COMMITS" ]; then
+            while IFS=$'\t' read -r hash subject; do
+              [ -z "$hash" ] && continue
+              line="- ${subject} (\`${hash}\`)"
+              if [[ "$subject" =~ ^([Ff][Ii][Xx]|[Bb][Uu][Gg][Ff][Ii][Xx]|[Hh][Oo][Tt][Ff][Ii][Xx])(\([^)]*\))?!?: ]]; then
+                FIXES="${FIXES}${line}"$'\n'
+              else
+                FEATURES="${FEATURES}${line}"$'\n'
+              fi
+            done <<< "$COMMITS"
+          fi
 
+          {
+            echo "## 新版本发布"
+            echo ""
+            echo "### 🚀 特性更新"
+            if [ -n "$FEATURES" ]; then printf '%s' "$FEATURES"; fi
+            echo ""
+            echo "### 🐛 Bug 修复"
+            if [ -n "$FIXES" ]; then printf '%s' "$FIXES"; fi
+            echo ""
+            echo "---"
+            echo ""
+            echo "## New Version Release"
+            echo ""
+            echo "### 🚀 Feature Updates"
+            if [ -n "$FEATURES" ]; then printf '%s' "$FEATURES"; fi
+            echo ""
+            echo "### 🐛 Bug Fixes"
+            if [ -n "$FIXES" ]; then printf '%s' "$FIXES"; fi
+            echo ""
+            echo "<details>"
+            echo "<summary>🔐 SHA256 Checksums</summary>"
+            echo ""
+            echo '```text'
+            cat SHA256SUMS.txt
+            echo '```'
+            echo ""
+            echo "</details>"
+          } > release_body.md
 
-          ---
+          cat release_body.md
 
-          ## New Version Release
+      # 9. 构建与打包成功后打上新 Tag 并推送
+      - name: Create and Push Git Tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$NEW_TAG"
+          git push origin "$NEW_TAG"
 
-          ### 🚀 Feature Updates
-
-
-          ### 🐛 Bug Fixes
-
-          <details>
-          <summary>🔐 SHA256 Checksums</summary>
-
-          ```text
-          EOF
-          cat SHA256SUMS.txt >> release_body.md
-          cat << 'EOF' >> release_body.md
-          ```
-
-          </details>
-          EOF
-
-      # 9. 创建 Release 并上传 ZIP 附件与 SHA256SUMS.txt
+      # 10. 创建 Release 并上传 ZIP 附件与 SHA256SUMS.txt
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
