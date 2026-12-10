@@ -48,6 +48,7 @@ namespace HeadlessServer
             public bool CabinsSeparate { get; set; } = false;
             public int MaxFarmhands { get; set; } = 4;
             public int StarterParsnipSeeds { get; set; } = 15;
+            public string BuildingPermission { get; set; } = "On";
         }
 
         public sealed class SimulationSection

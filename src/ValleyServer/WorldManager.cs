@@ -138,6 +138,7 @@ namespace HeadlessServer
 
             // Ensure there are enough cabins/unclaimed farmhand slots up to configured StartingCabins/MaxFarmhands
             EnsureUnclaimedSlotsForEmptyCabins(farm);
+            BuildingPermissionManager.ApplyConfiguredPermission();
 
             // Load today's villager schedules and initialize festival / weather state for the active day.
             InitializeVillagerSchedulesForToday();

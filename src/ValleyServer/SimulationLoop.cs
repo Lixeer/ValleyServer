@@ -28,6 +28,7 @@ namespace HeadlessServer
         private static bool _discardNextElapsed;
         private static int _lastLoggedTimeOfDay = 600;
         private static long _lastSnapshotMs;
+        private static int _lastFarmBuildingCount = -1;
         private static readonly Dictionary<string, string> _loggedLocationErrors = new();
         private static readonly Dictionary<string, string> _loggedTenMinErrors = new();
         private static readonly Dictionary<long, string> _loggedFarmerErrors = new();
@@ -134,6 +135,16 @@ namespace HeadlessServer
             //    ordersBoardMutex, chestHit, and polls building/horse/nut/mail NetEvents, plus netReady.Update()!).
             GameInternals.SetHasDedicatedHost(Game1.player.team, true);
             Game1.player.team.Update();
+
+            // 4.5. If a farmhand built or demolished a building on Farm (e.g. a new Cabin at Robin's shop),
+            //      immediately register an unclaimed farmhand slot so a new player can join without restarting!
+            Farm? farm = Game1.getFarm();
+            if (farm != null && farm.buildings.Count != _lastFarmBuildingCount)
+            {
+                _lastFarmBuildingCount = farm.buildings.Count;
+                WorldManager.EnsureUnclaimedSlotsForEmptyCabins(farm);
+                Game1.netWorldState.Value.UpdateFromGame1();
+            }
 
             // 5. Coordinate headless festivals (festivalStart / MainEvent / JudgeGrange / festivalEnd)
             //    and host-precondition story events (DedicatedServer warp events, BroadcastEvent, eventOver).

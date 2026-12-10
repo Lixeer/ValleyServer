@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Buildings;
+using StardewValley.Locations;
 
 namespace HeadlessServer
 {
@@ -90,6 +92,19 @@ namespace HeadlessServer
                 description: "Show, add (+N), subtract (-N), or set team gold (e.g. money +10000, money 50000).",
                 handler: MoneyCommand,
                 aliases: new[] { "gold" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "buildperm",
+                usage: "buildperm [on|owned|off]",
+                description: "Show or set farmhand building move permission (default: on).",
+                handler: BuildPermCommand));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "demolish",
+                usage: "demolish [list|<#index>|<x,y>] [--force]",
+                description: "List farm buildings or demolish a building from the server console.",
+                handler: DemolishCommand,
+                aliases: new[] { "buildings" }));
 
             CommandRegistry.Register(new ServerCommand(
                 name: "loglevel",
@@ -196,6 +211,7 @@ namespace HeadlessServer
                     Style.BrightGreen));
             }
             ConsoleUi.Field("Money", Style.Paint($"{Game1.player?.team?.money.Value ?? 0:N0}g", Style.BrightYellow));
+            ConsoleUi.Field("BuildPerm", BuildingPermissionManager.FormatPermission(Game1.player?.team?.farmhandsCanMoveBuildings.Value ?? FarmerTeam.RemoteBuildingPermissions.Off));
             ConsoleUi.Field("Players", $"{gameServer.ActivePeerCount} / {ServerConfig.Current.World.MaxFarmhands}");
 
             if (gameServer.ActivePeerCount > 0)
@@ -477,6 +493,89 @@ namespace HeadlessServer
                     quality = 0;
                     return false;
             }
+        }
+
+        private static void BuildPermCommand(string[] args)
+        {
+            if (Game1.player?.team == null)
+                return;
+
+            if (args.Length == 0)
+            {
+                Log.Info("Commands", $"Current building permission: {BuildingPermissionManager.FormatPermission(Game1.player.team.farmhandsCanMoveBuildings.Value)}");
+                return;
+            }
+
+            if (!BuildingPermissionManager.TryParsePermission(args[0], out var mode))
+            {
+                Log.Warn("Commands", "Usage: buildperm <on|owned|off>");
+                return;
+            }
+
+            BuildingPermissionManager.SetPermission(mode);
+            Log.Info("Commands", $"Building permission updated -> {BuildingPermissionManager.FormatPermission(mode)}");
+        }
+
+        private static void DemolishCommand(string[] args)
+        {
+            Farm? farm = Game1.getFarm();
+            if (farm == null)
+                return;
+
+            if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
+            {
+                var list = farm.buildings.ToList();
+                ConsoleUi.Heading("Farm Buildings", $"({list.Count})");
+                if (list.Count == 0)
+                {
+                    ConsoleUi.Hint("(no buildings on Farm)");
+                }
+                else
+                {
+                    ConsoleUi.Table(
+                        new[] { "#", "Type", "Name", "Tile", "Owner" },
+                        list.Select((b, idx) =>
+                        {
+                            string owner = "-";
+                            if (b.GetIndoors() is Cabin c && c.HasOwner && c.owner != null && c.owner.isCustomized.Value)
+                                owner = $"{c.owner.Name} ({c.OwnerId})";
+                            else if (b.owner.Value != 0)
+                                owner = Game1.GetPlayer(b.owner.Value)?.Name ?? b.owner.Value.ToString();
+
+                            return (IReadOnlyList<string>)new[]
+                            {
+                                Style.Paint($"#{idx + 1}", Style.Cyan),
+                                b.buildingType.Value ?? "?",
+                                Style.Paint(BuildingPermissionManager.GetBuildingDisplayName(b), Style.BrightWhite),
+                                $"{b.tileX.Value},{b.tileY.Value}",
+                                Style.Paint(owner, Style.Gray)
+                            };
+                        }).ToList());
+                }
+                ConsoleUi.Line();
+                return;
+            }
+
+            bool forceCabin = args.Any(a => a.Equals("--force", StringComparison.OrdinalIgnoreCase));
+            string selector = string.Join(" ", args.Where(a => !a.Equals("--force", StringComparison.OrdinalIgnoreCase)));
+            if (!BuildingPermissionManager.TrySelectBuilding(farm, selector, out Building? target, out string err) || target == null)
+            {
+                Log.Warn("Commands", err);
+                return;
+            }
+
+            if (!BuildingPermissionManager.TryDemolishBuildingAuthoritatively(
+                    farm,
+                    target,
+                    allowCustomizedCabin: forceCabin,
+                    out string summary,
+                    out string? demolishErr))
+            {
+                Log.Warn("Commands", $"Cannot demolish: {demolishErr}");
+                return;
+            }
+
+            Log.Info("Commands", $"Demolished building: {summary}");
         }
 
         internal static void PumpConsoleCommands()
