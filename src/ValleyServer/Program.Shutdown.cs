@@ -2,6 +2,7 @@
 
 using System;
 using System.Threading;
+using HeadlessServer.Cli.Tui;
 
 namespace HeadlessServer
 {
@@ -31,6 +32,7 @@ namespace HeadlessServer
 
         private static void PerformGracefulShutdown(HeadlessGameServer gameServer)
         {
+            TuiApp.Stop();
             Terminal.HidePrompt();
             Log.Info("Shutdown", $"Shutting down gracefully ({_gracefulShutdownReason})...");
 

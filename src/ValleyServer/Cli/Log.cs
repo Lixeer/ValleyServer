@@ -16,6 +16,25 @@ namespace HeadlessServer.Cli
         Off = 6
     }
 
+    /// <summary>One rendered entry, published for the TUI's log panel.</summary>
+    public sealed class LogEntryEventArgs : EventArgs
+    {
+        public LogEntryEventArgs(LogLevel level, string category, DateTime timestamp, string text)
+        {
+            Level = level;
+            Category = category;
+            Timestamp = timestamp;
+            Text = text;
+        }
+
+        public LogLevel Level { get; }
+        public string Category { get; }
+        public DateTime Timestamp { get; }
+
+        /// <summary>Fully rendered entry (ANSI colours, possibly multi-line).</summary>
+        public string Text { get; }
+    }
+
     /// <summary>
     /// Structured, coloured, level-filtered console logger.
     ///
@@ -45,6 +64,12 @@ namespace HeadlessServer.Cli
 
         public static bool IsEnabled(LogLevel level) => level >= MinimumLevel && level != LogLevel.Off;
 
+        /// <summary>
+        /// Raised for every entry accepted by the filter. The TUI subscribes; plain console
+        /// mode ignores it and renders through <see cref="Terminal"/> as before.
+        /// </summary>
+        public static event Action<LogEntryEventArgs>? EntryWritten;
+
         public static void Trace(string category, string message) => Write(LogLevel.Trace, category, message);
         public static void Debug(string category, string message) => Write(LogLevel.Debug, category, message);
         public static void Info(string category, string message) => Write(LogLevel.Info, category, message);
@@ -58,7 +83,8 @@ namespace HeadlessServer.Cli
             if (!IsEnabled(level))
                 return;
 
-            string timestamp = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            DateTime now = DateTime.Now;
+            string timestamp = now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
             var sb = new StringBuilder(128);
             sb.Append(Style.Paint(timestamp, Style.Gray)).Append("  ");
             sb.Append(LevelBadge(level)).Append("  ");
@@ -88,7 +114,14 @@ namespace HeadlessServer.Cli
                 }
             }
 
-            Terminal.WriteLine(sb.ToString());
+            string text = sb.ToString();
+            if (Terminal.Sink != null)
+            {
+                EntryWritten?.Invoke(new LogEntryEventArgs(level, category, now, text));
+                return;
+            }
+
+            Terminal.WriteLine(text);
         }
 
         // ---------------------------------------------------------------- level configuration
