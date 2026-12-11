@@ -107,6 +107,13 @@ namespace HeadlessServer
                 aliases: new[] { "buildings" }));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "smapi",
+                usage: "smapi <message> | smapi @<player> <message> | smapi peers",
+                description: "Send a SMAPI ModMessage from 'vls.core' to connected SMAPI clients, or inspect SMAPI peers.",
+                handler: args => SmapiMessageCommand(gameServer, args),
+                aliases: new[] { "modmsg", "vlsmsg" }));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "loglevel",
                 usage: "loglevel [level]",
                 description: "Show or change the console log level (trace, debug, info, warn, error).",
@@ -576,6 +583,109 @@ namespace HeadlessServer
             }
 
             Log.Info("Commands", $"Demolished building: {summary}");
+        }
+
+        private static void SmapiMessageCommand(HeadlessGameServer gameServer, string[] args)
+        {
+            if (args.Length == 0)
+            {
+                Log.Warn("Commands", "Usage: smapi <message> | smapi @<player> <message> | smapi peers");
+                return;
+            }
+
+            if (args.Length == 1 && args[0].Equals("peers", StringComparison.OrdinalIgnoreCase))
+            {
+                var online = Game1.otherFarmers.Values
+                    .Where(f => f != null && f.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID)
+                    .ToList();
+                if (online.Count == 0)
+                {
+                    Log.Info("SMAPI", "No players currently connected.");
+                    return;
+                }
+
+                ConsoleUi.Heading("Connected Players (SMAPI Bridge)", $"({online.Count})");
+                foreach (Farmer farmer in online)
+                {
+                    if (SmapiBridge.TryGetPeerContext(farmer.UniqueMultiplayerID, out var ctx) && ctx != null)
+                    {
+                        ConsoleUi.Line($"  {farmer.Name} ({farmer.UniqueMultiplayerID})  SMAPI {ctx.ApiVersion}  mods={ctx.ModIds.Length}");
+                    }
+                    else
+                    {
+                        ConsoleUi.Line($"  {farmer.Name} ({farmer.UniqueMultiplayerID})  vanilla (no SMAPI)");
+                    }
+                }
+                ConsoleUi.Line();
+                return;
+            }
+
+            List<long>? targetIds = null;
+            int msgStartIdx = 0;
+
+            if (args[0].StartsWith("@", StringComparison.Ordinal) &&
+                !args[0].Equals("@a", StringComparison.OrdinalIgnoreCase))
+            {
+                string targetName = args[0][1..];
+                if (args.Length < 2 || string.IsNullOrWhiteSpace(targetName))
+                {
+                    Log.Warn("Commands", "Usage: smapi @<player> <message>");
+                    return;
+                }
+
+                Farmer? matched = Game1.otherFarmers.Values.FirstOrDefault(f =>
+                    f != null &&
+                    f.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID &&
+                    (string.Equals(f.Name, targetName, StringComparison.OrdinalIgnoreCase) ||
+                     f.UniqueMultiplayerID.ToString().Equals(targetName, StringComparison.Ordinal)));
+
+                if (matched == null)
+                {
+                    Log.Warn("SMAPI", $"Online player '{targetName}' not found.");
+                    return;
+                }
+
+                if (!SmapiBridge.HasSmapi(matched.UniqueMultiplayerID))
+                {
+                    Log.Warn("SMAPI", $"Player '{matched.Name}' is connected with vanilla Stardew Valley (no SMAPI); cannot send ModMessage.");
+                    return;
+                }
+
+                targetIds = new List<long> { matched.UniqueMultiplayerID };
+                msgStartIdx = 1;
+            }
+            else if (args[0].Equals("@a", StringComparison.OrdinalIgnoreCase))
+            {
+                if (args.Length < 2)
+                {
+                    Log.Warn("Commands", "Usage: smapi @a <message>");
+                    return;
+                }
+                msgStartIdx = 1;
+            }
+
+            string text = string.Join(" ", args[msgStartIdx..]).Trim();
+            if (string.IsNullOrEmpty(text))
+            {
+                Log.Warn("Commands", "Message content cannot be empty.");
+                return;
+            }
+
+            var payload = new SmapiBridge.ServerMessagePayload(text, DateTime.UtcNow);
+            List<string> delivered = SmapiBridge.SendModMessage(
+                gameServer,
+                messageType: "ServerMessage",
+                data: payload,
+                toModIds: null,
+                toPlayerIds: targetIds);
+
+            if (delivered.Count == 0)
+            {
+                Log.Warn("SMAPI", $"No connected SMAPI clients received the message (active SMAPI peers={SmapiBridge.GetActivePeers().Count}).");
+                return;
+            }
+
+            Log.Info("SMAPI", $"Sent 'ServerMessage' from '{SmapiBridge.ServerModId}' to {delivered.Count} SMAPI client(s) [{string.Join(", ", delivered)}]: {text}");
         }
 
         internal static void PumpConsoleCommands()

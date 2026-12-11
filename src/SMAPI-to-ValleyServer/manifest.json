@@ -1,0 +1,10 @@
+{
+  "Name": "SMAPI-to-ValleyServer",
+  "Author": "Lixeer",
+  "Version": "1.0.0",
+  "Description": "Receives custom protocol messages from ValleyServer (vls.core) via SMAPI multiplayer messaging.",
+  "UniqueID": "Lixeer.SMAPI-to-ValleyServer",
+  "EntryDll": "SMAPI-to-ValleyServer.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

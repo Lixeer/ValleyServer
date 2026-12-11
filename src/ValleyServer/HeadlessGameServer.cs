@@ -221,6 +221,7 @@ namespace HeadlessServer
                 _peersByFarmer.Clear();
                 _farmersByPeer.Clear();
                 _waitingForAvailabilityLobby.Clear();
+                SmapiBridge.Clear();
             }
         }
 
@@ -347,6 +348,7 @@ namespace HeadlessServer
             else if (status is NetConnectionStatus.Disconnecting or NetConnectionStatus.Disconnected)
             {
                 _waitingForAvailabilityLobby.Remove(conn);
+                SmapiBridge.OnLobbyDisconnected(conn);
                 HandlePeerDisconnected(conn, reason);
             }
         }
@@ -445,9 +447,25 @@ namespace HeadlessServer
                 // Case A: Connection is already an authenticated active player matching FarmerID
                 if (_farmersByPeer.TryGetValue(sender, out long boundFarmerId) && boundFarmerId == incomingMsg.FarmerID)
                 {
-                    ProcessAuthenticatedClientMessage(incomingMsg);
+                    if (incomingMsg.MessageType == SmapiBridge.ModContextType)
+                    {
+                        SmapiBridge.HandleIncomingModContext(sender, incomingMsg, boundFarmerId, msg => SendRaw(sender, msg));
+                    }
+                    else if (incomingMsg.MessageType == SmapiBridge.ModMessageType)
+                    {
+                        SmapiBridge.HandleIncomingModMessage(incomingMsg, sendMessage);
+                    }
+                    else
+                    {
+                        ProcessAuthenticatedClientMessage(incomingMsg);
+                    }
                 }
-                // Case B: Lobby connection requesting farmhand activation via PlayerIntroduction (Message 2)
+                // Case B: SMAPI ModContext (255) sent on lobby connection right before PlayerIntroduction (2)
+                else if (!_farmersByPeer.ContainsKey(sender) && incomingMsg.MessageType == SmapiBridge.ModContextType)
+                {
+                    SmapiBridge.HandleIncomingModContext(sender, incomingMsg, authenticatedFarmerId: null, msg => SendRaw(sender, msg));
+                }
+                // Case C: Lobby connection requesting farmhand activation via PlayerIntroduction (Message 2)
                 else if (!_farmersByPeer.ContainsKey(sender) && incomingMsg.MessageType == MessageIds.PlayerIntroduction)
                 {
                     HandlePlayerIntroduction(sender, incomingMsg);
@@ -527,6 +545,7 @@ namespace HeadlessServer
 
             // 1. Introduce the new player to all existing active players (never lobby connections!).
             mp.broadcastPlayerIntroduction(farmerRoot);
+            SmapiBridge.OnPeerAuthenticated(sender, id, joiningFarmer.Name ?? id.ToString(), msg => SendRaw(sender, msg), sendMessage);
 
             // 2. Send EVERY AlwaysActive location (Farm, FarmHouse, Greenhouse, IslandWest, etc.) FIRST,
             //    matching vanilla GameServer.checkFarmhandRequest (lines 570-576).
@@ -809,6 +828,7 @@ namespace HeadlessServer
 
             _farmersByPeer.Remove(conn);
             _peersByFarmer.Remove(farmerId);
+            SmapiBridge.OnPeerDisconnected(conn, farmerId);
 
             Game1.otherFarmers.TryGetValue(farmerId, out Farmer? disconnectedFarmer);
 
