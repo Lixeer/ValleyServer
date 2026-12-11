@@ -127,20 +127,29 @@ This project is open source under the [Apache License 2.0](LICENSE). Some deriva
 
 <table>
   <tr>
-    <td width="140" align="center" valign="middle">
+    <td width="190" align="center" valign="middle">
       <a href="https://www.elfidc.com/stardewvalley.html">
-        <img src="docs/img/sponsor-elfidc.png" width="116" alt="亿讯云" />
+        <img src="docs/img/sponsor-elfidc.png" width="160" alt="亿讯云" />
       </a>
     </td>
-    <td width="460" valign="middle">
-      <strong>亿讯云 · 专业游戏云</strong> &nbsp;
-      <img src="https://img.shields.io/badge/Sponsor-官方赞助-0088FF?style=flat-square" valign="middle" alt="Sponsor" /><br/>
-      不想折腾服务器和端口映射？星露谷专属游戏云，开箱即用、24 小时在线。<br/>
-      <a href="https://www.elfidc.com/stardewvalley.html"><b>查看星露谷套餐 →</b></a>
-      &nbsp;·&nbsp;
-      <sub>选购与售后请联系商家客服</sub>
+    <td valign="middle">
+      <p style="margin: 0 0 6px 0;">
+        <strong>亿讯云 · 专业游戏云</strong> &nbsp;
+        <img src="https://img.shields.io/badge/Sponsor-官方赞助-0088FF?style=flat-square" valign="middle" alt="Sponsor" />
+      </p>
+      <p style="margin: 0 0 8px 0;">
+        不想自己买机配环境、折腾端口映射？试试赞助商提供的 <b>星露谷专属游戏服务器</b> — 开箱即用，24 小时稳定在线，随时和好友联机。<br/>
+        <sub><!-- 这里可填实际卖点，如：一键部署 / 专属控制面板 / 专属优惠码 XXX --></sub>
+      </p>
+      <p style="margin: 0;">
+        <a href="https://www.elfidc.com/stardewvalley.html"><b>前往亿讯云查看星露谷套餐 →</b></a>
+      </p>
     </td>
   </tr>
 </table>
+
+<sub>
+  以上为项目赞助商推荐，服务器选购与售后请直接联系商家客服。
+</sub>
 
 </div>
