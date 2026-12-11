@@ -11,6 +11,7 @@ using StardewValley.Locations;
 using StardewValley.Network;
 using StardewValley.Objects;
 using StardewValley.Pathfinding;
+using StardewValley.SaveMigrations;
 using StardewValley.TerrainFeatures;
 using xTile.Dimensions;
 
@@ -82,7 +83,10 @@ namespace HeadlessServer
                 Game1.flushLocationLookup();
             }
 
-            farm.AddDefaultBuildings(load: true);
+            foreach (GameLocation loc in Game1.locations)
+            {
+                loc.AddDefaultBuildings(load: true);
+            }
             farm.onNewGame();
             Game1.flushLocationLookup();
 
@@ -128,10 +132,10 @@ namespace HeadlessServer
             else
             {
                 SaveManager.ActiveWorldFolder = SaveManager.CurrentSaveFolderName;
-                Game1.updateCellarAssignments();
-                InitializeWeatherForNewWorld();
+                FinalizeFreshWorldProgression(host, worldConfig);
                 Log.Info("World", $"Created fresh world '{SaveManager.ActiveWorldFolder}': " +
                                   $"seed={Game1.uniqueIDForThisGame}, cabins={CountCabins(farm)}, " +
+                                  $"bundles={Game1.netWorldState.Value.BundleData.Count}, " +
                                   $"preallocatedFarmhands={Game1.netWorldState.Value.farmhandData.Count()}, " +
                                   $"DaysPlayed={Game1.stats.DaysPlayed}, weather={DescribeCurrentWeather()}.");
             }
@@ -312,6 +316,58 @@ namespace HeadlessServer
         private static int CountCabins(Farm farm) =>
             farm.buildings.Count(b => b.GetIndoors() is Cabin);
 
+        private static void FinalizeFreshWorldProgression(Farmer host, ServerConfig.WorldSection worldConfig)
+        {
+            // Stamp canonical 1.6 save-fix level so fresh worlds never serialize with lastAppliedSaveFix = NONE.
+            GameInternals.SetGameStaticFlag("hasApplied1_3_UpdateChanges", true);
+            GameInternals.SetGameStaticFlag("hasApplied1_4_UpdateChanges", true);
+            GameInternals.SetGameStaticFlag("lastAppliedSaveFix", SaveMigrator.LatestSaveFix);
+
+            host.team.sharedDailyLuck.Value = 0.001;
+
+            // Populate Ginger Island Golden Walnut bushes (only invoked on !loadedGame in Game1.loadForNewGame,
+            // so omitting this permanently deprives the save of those Golden Walnuts!).
+            foreach (GameLocation location in Game1.locations)
+            {
+                if (location is IslandLocation islandLocation)
+                {
+                    try { islandLocation.AddAdditionalWalnutBushes(); }
+                    catch (Exception ex) { Log.Warn("World", $"AddAdditionalWalnutBushes failed on '{islandLocation.Name}': {ex.Message}"); }
+                }
+            }
+
+            // Generate Community Center bundle definitions (Default/Normal or Remixed) and Traveling Cart Y1 Red Cabbage counter.
+            Game1.BundleType bundleType = string.Equals(worldConfig.BundleType, "Remixed", StringComparison.OrdinalIgnoreCase)
+                ? Game1.BundleType.Remixed
+                : Game1.BundleType.Default;
+            Game1.bundleType = bundleType;
+            Game1.GenerateBundles(bundleType, use_seed: true);
+
+            foreach (string bundleVal in Game1.netWorldState.Value.BundleData.Values)
+            {
+                string[] parts = bundleVal.Split('/');
+                if (parts.Length < 3)
+                    continue;
+
+                string[] items = ArgUtility.SplitBySpace(parts[2]);
+                for (int i = 0; i < items.Length; i += 3)
+                {
+                    if (items[i] == "266")
+                    {
+                        Random r = Utility.CreateRandom((double)Game1.uniqueIDForThisGame * 12.0);
+                        Game1.netWorldState.Value.VisitsUntilY1Guarantee = r.Next(2, (16 - 2) * 2 + 3);
+                    }
+                }
+            }
+
+            host.addQuest("9");
+            try { Game1.UpdateDishOfTheDay(); } catch { }
+            try { Game1.RefreshQuestOfTheDay(); } catch { }
+            Game1.updateCellarAssignments();
+            Game1.netWorldState.Value.RegisterSpecialCurrencies();
+            InitializeWeatherForNewWorld();
+        }
+
         public static void InitializeWeatherForNewWorld()
         {
             try
@@ -350,6 +406,13 @@ namespace HeadlessServer
             }
             if (string.IsNullOrEmpty(Game1.weatherForTomorrow))
                 Game1.weatherForTomorrow = string.IsNullOrEmpty(def.WeatherForTomorrow) ? "Sun" : def.WeatherForTomorrow;
+
+            // Heal older saves created before Community Center bundle generation was wired into fresh worlds.
+            if (Game1.netWorldState.Value.BundleData.Count == 0)
+            {
+                Game1.GenerateBundles(Game1.bundleType, use_seed: true);
+                Log.Info("World", $"Populated missing Community Center BundleData ({Game1.netWorldState.Value.BundleData.Count} entries) on loaded save.");
+            }
 
             Game1.netWorldState.Value.UpdateFromGame1();
         }

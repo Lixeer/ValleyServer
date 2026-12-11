@@ -49,6 +49,7 @@ namespace HeadlessServer
             public int MaxFarmhands { get; set; } = 4;
             public int StarterParsnipSeeds { get; set; } = 15;
             public string BuildingPermission { get; set; } = "On";
+            public string BundleType { get; set; } = "Default";
         }
 
         public sealed class SimulationSection
