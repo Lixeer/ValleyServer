@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Netcode;
 using StardewValley;
@@ -65,6 +66,9 @@ namespace HeadlessServer
         private static readonly MethodInfo HandleFarmerWarpMethod =
             typeof(DedicatedServer).GetMethod("HandleFarmerWarp", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(typeof(DedicatedServer).FullName, "HandleFarmerWarp");
+
+        private static readonly MethodInfo? HandlePostFarmEventActionsMethod =
+            typeof(Game1).GetMethod("handlePostFarmEventActions", BindingFlags.Static | BindingFlags.NonPublic);
 
         public static Multiplayer Multiplayer =>
             (Multiplayer)(MultiplayerField.GetValue(null) ?? throw new InvalidOperationException("Game1.multiplayer is not initialized."));
@@ -135,6 +139,11 @@ namespace HeadlessServer
         {
             if (server != null)
                 HandleFarmerWarpMethod.Invoke(server, new object[] { warp });
+        }
+
+        public static void InvokeHandlePostFarmEventActions()
+        {
+            HandlePostFarmEventActionsMethod?.Invoke(null, null);
         }
     }
 
@@ -234,6 +243,7 @@ namespace HeadlessServer
                 _resolvedGameInstallRoot = parentOfContent;
 
             Game1.mapDisplayDevice = new HeadlessDisplayDevice();
+            InitializeHeadlessGraphicsViewport();
 
             var gameInstance = (Game1)FormatterServices.GetUninitializedObject(typeof(Game1));
             Game1.game1 = gameInstance;
@@ -339,6 +349,29 @@ namespace HeadlessServer
             Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
 
             Log.Info("Runtime", "Game data catalogs loaded.");
+        }
+
+        private static void InitializeHeadlessGraphicsViewport()
+        {
+            var gdm = (GraphicsDeviceManager)FormatterServices.GetUninitializedObject(typeof(GraphicsDeviceManager));
+            var gd = (GraphicsDevice)FormatterServices.GetUninitializedObject(typeof(GraphicsDevice));
+            var vp = new Viewport(0, 0, 1280, 720);
+
+            foreach (FieldInfo f in typeof(GraphicsDevice).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (f.FieldType == typeof(Viewport))
+                    f.SetValue(gd, vp);
+            }
+
+            foreach (FieldInfo f in typeof(GraphicsDeviceManager).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (f.FieldType == typeof(GraphicsDevice))
+                    f.SetValue(gdm, gd);
+            }
+
+            Game1.graphics = gdm;
+            Game1.viewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+            Game1.uiViewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
         }
 
         private static void InitializeOptionsInputArrays(Options options)

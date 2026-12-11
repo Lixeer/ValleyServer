@@ -10,6 +10,7 @@ using System.Runtime.Serialization;
 using System.Threading;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Events;
 using StardewValley.Locations;
 using StardewValley.Menus;
 using StardewValley.Network.NetReady;
@@ -152,15 +153,22 @@ namespace HeadlessServer
                     // keeping everything 100% single-threaded!
                 }
 
+                // Finalize any overnight FarmEvent (Fairy, Witch, Meteorite, Summer 3 Earthquake,
+                // Community Center / Joja WorldChangeEvent, etc.) BEFORE resyncing AlwaysActive locations
+                // or saving so authoritative location mutations take effect and Game1.farmEvent never
+                // remains non-null blocking DedicatedServer story events!
+                bool hadFarmEvent = FinalizeHeadlessFarmEventIfPresent();
+
                 // Re-send canonical AlwaysActive roots so any overnight building upgrades / crops / shipping
-                // resets are guaranteed identical across all connected clients.
+                // resets (and FarmEvent mutations!) are guaranteed identical across all connected clients.
                 gameServer.ResyncAlwaysActiveLocationsToAllPeers("overnight");
 
                 if (Game1.newDaySync != null && Game1.newDaySync.hasInstance())
                 {
+                    int saveStageTimeoutMs = hadFarmEvent ? 75000 : 45000;
                     if (!Game1.newDaySync.hasSaved())
                     {
-                        PollStageUntilReady(() => Game1.newDaySync.readyForSave(), "ready_for_save", timeoutMs: 45000);
+                        PollStageUntilReady(() => Game1.newDaySync.readyForSave(), "ready_for_save", timeoutMs: saveStageTimeoutMs);
                         SaveManager.WriteWorldSave();
                         Game1.newDaySync.flagSaved();
                     }
@@ -198,9 +206,70 @@ namespace HeadlessServer
             }
             finally
             {
+                Game1.farmEvent = null;
                 Game1.newDay = false;
                 IsActive = false;
             }
+        }
+
+        private static bool FinalizeHeadlessFarmEventIfPresent()
+        {
+            FarmEvent? activeEvent = Game1.farmEvent;
+            if (activeEvent == null)
+                return false;
+
+            string eventName = activeEvent.GetType().Name;
+            Log.Info("Overnight", $"Finalizing overnight FarmEvent '{eventName}' on headless host...");
+
+            try
+            {
+                if (activeEvent is WorldChangeEvent wce)
+                {
+                    if (wce.whichEvent.Value == WorldChangeEvent.movieTheaterLightning)
+                    {
+                        try { Game1.RequireLocation<Town>("Town").crackOpenAbandonedJojaMartDoor(); }
+                        catch (Exception ex) { Log.Warn("Overnight", $"crackOpenAbandonedJojaMartDoor failed: {ex.Message}"); }
+                    }
+
+                    try { wce.endEvent(); }
+                    catch (Exception ex) { Log.Warn("Overnight", $"WorldChangeEvent.endEvent failed: {ex.Message}"); }
+                }
+
+                activeEvent.makeChangesToLocation();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Overnight", $"FarmEvent '{eventName}.makeChangesToLocation' threw: {ex.Message}");
+            }
+            finally
+            {
+                Game1.farmEvent = null;
+                Game1.timeOfDay = 600;
+                Game1.outdoorLight = Color.White;
+                Game1.displayHUD = true;
+                Game1.displayFarmer = true;
+                Game1.freezeControls = false;
+                Game1.viewportFreeze = false;
+                Game1.nonWarpFade = false;
+                Game1.globalFade = false;
+                Game1.fadeToBlack = false;
+                Game1.messagePause = false;
+                Game1.dialogueUp = false;
+                Game1.activeClickableMenu = null;
+                Game1.delayedActions.Clear();
+                Game1.currentLightSources.Clear();
+
+                try { Game1.netWorldState?.Value?.WriteToGame1(); } catch { }
+                HeadlessEventCoordinator.ReturnHostToFarmHouse();
+
+                try { Game1.RemoveDeliveredMailForTomorrow(); }
+                catch (Exception ex) { Log.Warn("Overnight", $"RemoveDeliveredMailForTomorrow failed: {ex.Message}"); }
+
+                try { GameInternals.InvokeHandlePostFarmEventActions(); }
+                catch (Exception ex) { Log.Warn("Overnight", $"handlePostFarmEventActions failed: {ex.Message}"); }
+            }
+
+            return true;
         }
 
         private static void PollStageUntilReady(Func<bool> poll, string stageName, int timeoutMs)
