@@ -1,5 +1,6 @@
 ﻿using StardewModdingAPI;
 using StardewModdingAPI.Events;
+using StardewValley;
 
 namespace SMAPI_to_ValleyServer;
 
@@ -42,6 +43,9 @@ public class ModEntry : Mod
             ServerMessagePayload? payload = e.ReadAs<ServerMessagePayload>();
             string text = payload?.Text ?? "(empty)";
             this.Monitor.Log($"[vls.core] {text}", LogLevel.Info);
+
+            Game1.activeClickableMenu = new ServerMessageMenu(text);
+            Game1.playSound("bigSelect");
             return;
         }
 
