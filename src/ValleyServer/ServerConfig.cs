@@ -23,10 +23,35 @@ namespace HeadlessServer
         public sealed class LoggingSection
         {
             /// <summary>
-            /// Lowest severity written to the console: Trace, Debug, Info, Warn, Error, Fatal or Off.
+            /// Lowest severity written to the console and log file: Trace, Debug, Info, Warn, Error, Fatal or Off.
             /// <c>--log-level</c>, <c>--verbose</c>, <c>--quiet</c> and <c>VALLEY_LOG_LEVEL</c> take precedence.
             /// </summary>
             public string MinimumLevel { get; set; } = "Info";
+
+            /// <summary>
+            /// Whether to mirror all log entries as plain text (without ANSI color codes)
+            /// into daily files under <see cref="LogsDirectory"/> (<c>valleyserver-YYYY-MM-DD.log</c>).
+            /// </summary>
+            public bool EnableFileLogging { get; set; } = true;
+
+            /// <summary>
+            /// Directory holding daily plain-text log files. Relative paths resolve beside the executable.
+            /// Overridable via <c>VALLEY_LOGS_PATH</c>.
+            /// </summary>
+            public string LogsDirectory { get; set; } = "logs";
+
+            /// <summary>
+            /// Number of days to retain daily log files (<c>0</c> disables automatic deletion).
+            /// </summary>
+            public int RetentionDays { get; set; } = 14;
+
+            public string ResolveLogsRoot()
+            {
+                string dir = string.IsNullOrWhiteSpace(LogsDirectory) ? "logs" : LogsDirectory.Trim();
+                return Path.IsPathRooted(dir)
+                    ? Path.GetFullPath(dir)
+                    : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, dir));
+            }
         }
 
         public sealed class NetworkSection

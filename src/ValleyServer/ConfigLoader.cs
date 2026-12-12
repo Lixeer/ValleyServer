@@ -33,6 +33,10 @@ namespace HeadlessServer
             Validate(config);
             ServerConfig.Current = config;
             Log.ConfigureFromConfig(config.Logging.MinimumLevel);
+            Log.ConfigureFileLogging(
+                config.Logging.EnableFileLogging,
+                config.Logging.ResolveLogsRoot(),
+                config.Logging.RetentionDays);
             LogEffectiveConfig(config);
             return config;
         }
@@ -97,6 +101,10 @@ namespace HeadlessServer
             string? savesPath = Environment.GetEnvironmentVariable("VALLEY_SAVES_PATH");
             if (!string.IsNullOrWhiteSpace(savesPath))
                 config.Paths.SavesDirectory = savesPath!;
+
+            string? logsPath = Environment.GetEnvironmentVariable("VALLEY_LOGS_PATH");
+            if (!string.IsNullOrWhiteSpace(logsPath))
+                config.Logging.LogsDirectory = logsPath!;
         }
 
         private static void ApplyCommandLineOverrides(ServerConfig config, string[] args)
@@ -153,6 +161,8 @@ namespace HeadlessServer
                 "Simulation.MillisecondsPerTenMinutes", config.Simulation.MillisecondsPerTenMinutes, 100, 3600000, 7000);
 
             config.Paths.SavesDirectory = RequireText("Paths.SavesDirectory", config.Paths.SavesDirectory, "saves");
+            config.Logging.LogsDirectory = RequireText("Logging.LogsDirectory", config.Logging.LogsDirectory, "logs");
+            config.Logging.RetentionDays = RequireRange("Logging.RetentionDays", config.Logging.RetentionDays, 0, 3650, 14);
         }
 
         private static int RequireRange(string key, int value, int min, int max, int fallback)
@@ -198,7 +208,10 @@ namespace HeadlessServer
                               $"Seed={world.Seed} StartingCabins={world.StartingCabins} MaxFarmhands={world.MaxFarmhands}");
             Log.Info("Config", $"  Simulation  MillisecondsPerTenMinutes={config.Simulation.MillisecondsPerTenMinutes}");
             Log.Info("Config", $"  Paths       ContentPath={contentPath} SavesDirectory={config.Paths.ResolveSavesRoot()}");
-            Log.Info("Config", $"  Logging     MinimumLevel={Log.MinimumLevel}{(Log.LevelLockedByOverride ? " (override)" : "")}");
+            string fileLogStatus = config.Logging.EnableFileLogging
+                ? $"{Log.CurrentLogFilePath ?? config.Logging.ResolveLogsRoot()} (retention={config.Logging.RetentionDays}d)"
+                : "disabled";
+            Log.Info("Config", $"  Logging     MinimumLevel={Log.MinimumLevel}{(Log.LevelLockedByOverride ? " (override)" : "")} File={fileLogStatus}");
         }
     }
 }

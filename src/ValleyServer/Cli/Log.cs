@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HeadlessServer.Cli
 {
@@ -17,7 +19,8 @@ namespace HeadlessServer.Cli
     }
 
     /// <summary>
-    /// Structured, coloured, level-filtered console logger.
+    /// Structured, coloured, level-filtered console logger with synchronized plain-text
+    /// daily file logging (<c>logs/valleyserver-YYYY-MM-DD.log</c>, no ANSI escape codes).
     ///
     /// Layout of one entry:
     /// <code>
@@ -29,7 +32,20 @@ namespace HeadlessServer.Cli
     public static class Log
     {
         private const int CategoryWidth = 10;
+        private const string LogFilePrefix = "valleyserver-";
+        private const string LogFileExtension = ".log";
         private static readonly int GutterWidth = "HH:mm:ss.fff".Length + 2 + 5 + 2 + CategoryWidth + 1;
+        private static readonly int FileGutterWidth = "yyyy-MM-dd HH:mm:ss.fff".Length + 2 + 5 + 2 + CategoryWidth + 1;
+        private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled);
+        private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+        private static readonly object FileLock = new();
+        private static bool _fileLoggingEnabled;
+        private static string _logsDirectory = "";
+        private static int _retentionDays = 14;
+        private static DateTime _currentFileDate = DateTime.MinValue;
+        private static StreamWriter? _fileWriter;
+        private static string? _currentLogFilePath;
 
         private static readonly string[] CategoryPalette =
         {
@@ -43,6 +59,12 @@ namespace HeadlessServer.Cli
         /// <summary>True once the level was fixed by a command-line flag or environment variable.</summary>
         public static bool LevelLockedByOverride { get; private set; }
 
+        /// <summary>Absolute path of the currently active daily log file, or null if file logging is disabled.</summary>
+        public static string? CurrentLogFilePath
+        {
+            get { lock (FileLock) return _currentLogFilePath; }
+        }
+
         public static bool IsEnabled(LogLevel level) => level >= MinimumLevel && level != LogLevel.Off;
 
         public static void Trace(string category, string message) => Write(LogLevel.Trace, category, message);
@@ -52,13 +74,47 @@ namespace HeadlessServer.Cli
         public static void Error(string category, string message, Exception? exception = null) => Write(LogLevel.Error, category, message, exception);
         public static void Fatal(string category, string message, Exception? exception = null) => Write(LogLevel.Fatal, category, message, exception);
 
+        /// <summary>
+        /// Configures daily plain-text file logging (<c>logs/valleyserver-YYYY-MM-DD.log</c>).
+        /// </summary>
+        public static void ConfigureFileLogging(bool enabled, string directory, int retentionDays = 14)
+        {
+            lock (FileLock)
+            {
+                CloseFileWriterLocked();
+
+                _fileLoggingEnabled = enabled;
+                _logsDirectory = string.IsNullOrWhiteSpace(directory)
+                    ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs")
+                    : Path.GetFullPath(directory);
+                _retentionDays = Math.Max(0, retentionDays);
+                _currentFileDate = DateTime.MinValue;
+                _currentLogFilePath = null;
+
+                if (_fileLoggingEnabled)
+                {
+                    EnsureFileWriterLocked(DateTime.Now);
+                }
+            }
+        }
+
+        /// <summary>Flushes and closes the active daily log file.</summary>
+        public static void Shutdown()
+        {
+            lock (FileLock)
+            {
+                CloseFileWriterLocked();
+            }
+        }
+
         /// <summary>Writes one entry if <paramref name="level"/> passes the filter.</summary>
         public static void Write(LogLevel level, string category, string message, Exception? exception = null)
         {
             if (!IsEnabled(level))
                 return;
 
-            string timestamp = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            DateTime now = DateTime.Now;
+            string timestamp = now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
             var sb = new StringBuilder(128);
             sb.Append(Style.Paint(timestamp, Style.Gray)).Append("  ");
             sb.Append(LevelBadge(level)).Append("  ");
@@ -89,7 +145,152 @@ namespace HeadlessServer.Cli
             }
 
             Terminal.WriteLine(sb.ToString());
+            WritePlainToFile(now, level, category, lines, exception);
         }
+
+        private static void WritePlainToFile(
+            DateTime now,
+            LogLevel level,
+            string category,
+            string[] lines,
+            Exception? exception)
+        {
+            if (!_fileLoggingEnabled)
+                return;
+
+            string plainTimestamp = now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            string indent = new string(' ', FileGutterWidth);
+            var pb = new StringBuilder(160);
+            pb.Append(plainTimestamp).Append("  ");
+            pb.Append(PlainLevelBadge(level)).Append("  ");
+            pb.Append(StripAnsi(category).PadRight(CategoryWidth)).Append(' ');
+            pb.Append(StripAnsi(lines[0]));
+
+            for (int i = 1; i < lines.Length; i++)
+                pb.Append(Environment.NewLine).Append(indent).Append(StripAnsi(lines[i]));
+
+            if (exception != null)
+            {
+                string type = exception.GetType().FullName ?? exception.GetType().Name;
+                pb.Append(Environment.NewLine).Append(indent).Append(type);
+                if (!string.IsNullOrEmpty(exception.StackTrace))
+                {
+                    foreach (string frame in exception.StackTrace.Replace("\r\n", "\n").Split('\n'))
+                        pb.Append(Environment.NewLine).Append(indent).Append(frame.TrimEnd());
+                }
+                for (Exception? inner = exception.InnerException; inner != null; inner = inner.InnerException)
+                {
+                    pb.Append(Environment.NewLine).Append(indent)
+                      .Append($"---> {inner.GetType().Name}: {StripAnsi(inner.Message)}");
+                }
+            }
+
+            lock (FileLock)
+            {
+                if (!_fileLoggingEnabled)
+                    return;
+
+                try
+                {
+                    EnsureFileWriterLocked(now);
+                    _fileWriter?.WriteLine(pb.ToString());
+                }
+                catch
+                {
+                    // Never let disk I/O errors disrupt the server simulation loop.
+                }
+            }
+        }
+
+        private static void EnsureFileWriterLocked(DateTime now)
+        {
+            if (_fileWriter != null && _currentFileDate == now.Date)
+                return;
+
+            CloseFileWriterLocked();
+
+            try
+            {
+                Directory.CreateDirectory(_logsDirectory);
+                string fileName = $"{LogFilePrefix}{now:yyyy-MM-dd}{LogFileExtension}";
+                string fullPath = Path.Combine(_logsDirectory, fileName);
+                var stream = new FileStream(fullPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                _fileWriter = new StreamWriter(stream, Utf8NoBom) { AutoFlush = true };
+                _currentFileDate = now.Date;
+                _currentLogFilePath = fullPath;
+
+                PruneExpiredLogFilesLocked(now.Date);
+            }
+            catch
+            {
+                _fileWriter = null;
+                _currentLogFilePath = null;
+            }
+        }
+
+        private static void PruneExpiredLogFilesLocked(DateTime today)
+        {
+            if (_retentionDays <= 0 || !Directory.Exists(_logsDirectory))
+                return;
+
+            DateTime cutoff = today.AddDays(-_retentionDays);
+            try
+            {
+                foreach (string file in Directory.GetFiles(_logsDirectory, $"{LogFilePrefix}*{LogFileExtension}"))
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    if (!name.StartsWith(LogFilePrefix, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string datePart = name[LogFilePrefix.Length..];
+                    if (DateTime.TryParseExact(datePart, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime fileDate) &&
+                        fileDate < cutoff)
+                    {
+                        try { File.Delete(file); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static void CloseFileWriterLocked()
+        {
+            if (_fileWriter == null)
+                return;
+
+            try
+            {
+                _fileWriter.Flush();
+                _fileWriter.Dispose();
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _fileWriter = null;
+            }
+        }
+
+        private static string StripAnsi(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf('\x1B') < 0)
+                return text;
+            return AnsiEscapeRegex.Replace(text, string.Empty);
+        }
+
+        private static string PlainLevelBadge(LogLevel level) => level switch
+        {
+            LogLevel.Trace => "TRACE",
+            LogLevel.Debug => "DEBUG",
+            LogLevel.Info => "INFO ",
+            LogLevel.Warn => "WARN ",
+            LogLevel.Error => "ERROR",
+            LogLevel.Fatal => "FATAL",
+            _ => level.ToString().ToUpperInvariant().PadRight(5)
+        };
 
         // ---------------------------------------------------------------- level configuration
 

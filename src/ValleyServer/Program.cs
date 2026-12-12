@@ -18,7 +18,10 @@ namespace HeadlessServer
 
             // Background-thread crashes still terminate the process; make sure they are reported in our format.
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
                 Log.Fatal("Runtime", "Unhandled exception on a background thread; the server is terminating", e.ExceptionObject as Exception);
+                Log.Shutdown();
+            };
 
             try
             {
@@ -30,6 +33,10 @@ namespace HeadlessServer
                 Terminal.HidePrompt();
                 Log.Fatal("Runtime", "The server stopped because of an unrecoverable error", ex);
                 return 1;
+            }
+            finally
+            {
+                Log.Shutdown();
             }
         }
 
