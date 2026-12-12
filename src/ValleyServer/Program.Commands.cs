@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Buildings;
 using StardewValley.Locations;
+using StardewValley.Network;
 
 namespace HeadlessServer
 {
@@ -112,6 +113,13 @@ namespace HeadlessServer
                 description: "Send a SMAPI ModMessage from 'vls.core' to connected SMAPI clients, or inspect SMAPI peers.",
                 handler: args => SmapiMessageCommand(gameServer, args),
                 aliases: new[] { "modmsg", "vlsmsg" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "broadcast",
+                usage: "broadcast <message> | broadcast @<player> <message>",
+                description: "Send a vanilla HUD global notification to all (or one) connected players (works on mobile/vanilla without SMAPI).",
+                handler: args => BroadcastHudCommand(gameServer, args),
+                aliases: new[] { "bc", "announce", "hud" }));
 
             CommandRegistry.Register(new ServerCommand(
                 name: "loglevel",
@@ -686,6 +694,102 @@ namespace HeadlessServer
             }
 
             Log.Info("SMAPI", $"Sent 'ServerMessage' from '{SmapiBridge.ServerModId}' to {delivered.Count} SMAPI client(s) [{string.Join(", ", delivered)}]: {text}");
+        }
+
+        private static void BroadcastHudCommand(HeadlessGameServer gameServer, string[] args)
+        {
+            if (args.Length == 0)
+            {
+                Log.Warn("Commands", "Usage: broadcast <message> | broadcast @<player> <message>");
+                return;
+            }
+
+            List<Farmer> targets;
+            int msgStartIdx = 0;
+
+            if (args[0].StartsWith("@", StringComparison.Ordinal) &&
+                !args[0].Equals("@a", StringComparison.OrdinalIgnoreCase))
+            {
+                string targetName = args[0][1..];
+                if (args.Length < 2 || string.IsNullOrWhiteSpace(targetName))
+                {
+                    Log.Warn("Commands", "Usage: broadcast @<player> <message>");
+                    return;
+                }
+
+                Farmer? matched = Game1.otherFarmers.Values.FirstOrDefault(f =>
+                    f != null &&
+                    f.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID &&
+                    gameServer.ActivePeers.ContainsKey(f.UniqueMultiplayerID) &&
+                    (string.Equals(f.Name, targetName, StringComparison.OrdinalIgnoreCase) ||
+                     f.UniqueMultiplayerID.ToString().Equals(targetName, StringComparison.Ordinal)));
+
+                if (matched == null)
+                {
+                    Log.Warn("Broadcast", $"Online player '{targetName}' not found.");
+                    return;
+                }
+
+                targets = new List<Farmer> { matched };
+                msgStartIdx = 1;
+            }
+            else
+            {
+                if (args[0].Equals("@a", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (args.Length < 2)
+                    {
+                        Log.Warn("Commands", "Usage: broadcast @a <message>");
+                        return;
+                    }
+                    msgStartIdx = 1;
+                }
+
+                targets = Game1.otherFarmers.Values
+                    .Where(f => f != null &&
+                                f.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID &&
+                                gameServer.ActivePeers.ContainsKey(f.UniqueMultiplayerID))
+                    .ToList();
+            }
+
+            string text = string.Join(" ", args[msgStartIdx..]).Trim();
+            if (string.IsNullOrEmpty(text))
+            {
+                Log.Warn("Commands", "Broadcast message cannot be empty.");
+                return;
+            }
+
+            if (targets.Count == 0)
+            {
+                Log.Warn("Broadcast", "No online players to broadcast to.");
+                return;
+            }
+
+            // Vanilla Stardew Valley globalMessage (MessageId 21):
+            // Client reads: translationKey (string), onlyShowIfEmpty (bool), locationName (string),
+            // subCount (int), substitutions[0..subCount-1] (string), then calls
+            // Game1.showGlobalMessage(Game1.content.LoadString(translationKey, substitutions)).
+            // LocalizedContentManager.parseStringPath requires a valid "Asset:Key" path.
+            // "Strings\\UI:Chat_UserNotificationMessageFormat" resolves to "> {0}" in every vanilla locale.
+            var outgoing = new OutgoingMessage(
+                MessageIds.GlobalMessage,
+                Game1.player,
+                @"Strings\UI:Chat_UserNotificationMessageFormat",
+                false,
+                string.Empty,
+                1,
+                text);
+
+            var delivered = new List<string>(targets.Count);
+            foreach (Farmer target in targets)
+            {
+                gameServer.sendMessage(target.UniqueMultiplayerID, outgoing);
+                delivered.Add(string.IsNullOrWhiteSpace(target.Name)
+                    ? target.UniqueMultiplayerID.ToString()
+                    : target.Name);
+            }
+
+            Log.Info("Broadcast", $"Sent vanilla HUD globalMessage (id={MessageIds.GlobalMessage}) to {delivered.Count} player(s) [{string.Join(", ", delivered)}]: {text}");
         }
 
         internal static void PumpConsoleCommands()

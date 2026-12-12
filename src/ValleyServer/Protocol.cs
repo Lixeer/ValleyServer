@@ -28,6 +28,7 @@ namespace HeadlessServer
         public const byte UserNameUpdate = 16;
         public const byte ServerToClientsMessage = 18;
         public const byte Disconnecting = 19;
+        public const byte GlobalMessage = 21;
         public const byte ForceKick = 23;
         public const byte PassoutRequest = 28;
         public const byte Passout = 29;
