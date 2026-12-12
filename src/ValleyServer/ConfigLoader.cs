@@ -105,6 +105,10 @@ namespace HeadlessServer
             string? logsPath = Environment.GetEnvironmentVariable("VALLEY_LOGS_PATH");
             if (!string.IsNullOrWhiteSpace(logsPath))
                 config.Logging.LogsDirectory = logsPath!;
+
+            string? backupsPath = Environment.GetEnvironmentVariable("VALLEY_BACKUPS_PATH");
+            if (!string.IsNullOrWhiteSpace(backupsPath))
+                config.Backup.Directory = backupsPath!;
         }
 
         private static void ApplyCommandLineOverrides(ServerConfig config, string[] args)
@@ -132,6 +136,7 @@ namespace HeadlessServer
             config.Simulation ??= new ServerConfig.SimulationSection();
             config.Paths ??= new ServerConfig.PathsSection();
             config.Logging ??= new ServerConfig.LoggingSection();
+            config.Backup ??= new ServerConfig.BackupSection();
 
             config.World.FarmName = config.World.FarmName?.Trim() ?? "";
             config.World.HostName = config.World.HostName?.Trim() ?? "";
@@ -163,6 +168,8 @@ namespace HeadlessServer
             config.Paths.SavesDirectory = RequireText("Paths.SavesDirectory", config.Paths.SavesDirectory, "saves");
             config.Logging.LogsDirectory = RequireText("Logging.LogsDirectory", config.Logging.LogsDirectory, "logs");
             config.Logging.RetentionDays = RequireRange("Logging.RetentionDays", config.Logging.RetentionDays, 0, 3650, 14);
+            config.Backup.Directory = RequireText("Backup.Directory", config.Backup.Directory, "backups");
+            config.Backup.MaxBackupsPerWorld = RequireRange("Backup.MaxBackupsPerWorld", config.Backup.MaxBackupsPerWorld, 0, 1000, 14);
         }
 
         private static int RequireRange(string key, int value, int min, int max, int fallback)
@@ -212,6 +219,10 @@ namespace HeadlessServer
                 ? $"{Log.CurrentLogFilePath ?? config.Logging.ResolveLogsRoot()} (retention={config.Logging.RetentionDays}d)"
                 : "disabled";
             Log.Info("Config", $"  Logging     MinimumLevel={Log.MinimumLevel}{(Log.LevelLockedByOverride ? " (override)" : "")} File={fileLogStatus}");
+            string backupStatus = config.Backup.Enabled
+                ? $"{config.Backup.ResolveBackupsRoot()} (overnight={config.Backup.AutoBackupOnOvernight}, shutdown={config.Backup.AutoBackupOnShutdown}, keep={config.Backup.MaxBackupsPerWorld})"
+                : "disabled";
+            Log.Info("Config", $"  Backup      {backupStatus}");
         }
     }
 }

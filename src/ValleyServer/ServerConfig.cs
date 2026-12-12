@@ -19,6 +19,36 @@ namespace HeadlessServer
         public SimulationSection Simulation { get; set; } = new SimulationSection();
         public PathsSection Paths { get; set; } = new PathsSection();
         public LoggingSection Logging { get; set; } = new LoggingSection();
+        public BackupSection Backup { get; set; } = new BackupSection();
+
+        public sealed class BackupSection
+        {
+            /// <summary>Master switch for automatic compressed world backups.</summary>
+            public bool Enabled { get; set; } = true;
+
+            /// <summary>
+            /// Directory holding compressed backup archives (<c>backups/&lt;WorldFolder&gt;/*.zip</c>).
+            /// Relative paths resolve beside the executable. Overridable via <c>VALLEY_BACKUPS_PATH</c>.
+            /// </summary>
+            public string Directory { get; set; } = "backups";
+
+            /// <summary>Whether to automatically create a backup archive after each overnight save.</summary>
+            public bool AutoBackupOnOvernight { get; set; } = true;
+
+            /// <summary>Whether to automatically create a backup archive after saving during graceful shutdown.</summary>
+            public bool AutoBackupOnShutdown { get; set; } = true;
+
+            /// <summary>Maximum number of zip archives retained per world (<c>0</c> keeps all).</summary>
+            public int MaxBackupsPerWorld { get; set; } = 14;
+
+            public string ResolveBackupsRoot()
+            {
+                string dir = string.IsNullOrWhiteSpace(Directory) ? "backups" : Directory.Trim();
+                return Path.IsPathRooted(dir)
+                    ? Path.GetFullPath(dir)
+                    : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, dir));
+            }
+        }
 
         public sealed class LoggingSection
         {

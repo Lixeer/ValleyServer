@@ -50,6 +50,24 @@ namespace HeadlessServer
                 }));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "backup",
+                usage: "backup [tag]",
+                description: "Save the active world and create a compressed backup archive immediately.",
+                handler: BackupCommand));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "backups",
+                usage: "backups [world]",
+                description: "List compressed backup archives for the active (or specified) world.",
+                handler: ListBackupsCommand));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "restore",
+                usage: "restore <#index|filename> [--confirm]",
+                description: "Restore a backup archive for the active world (takes a pre-restore snapshot and stops without overwriting).",
+                handler: RestoreBackupCommand));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "world",
                 usage: "world",
                 description: "Print object/terrain/building/furniture counts of the farm and cabins.",
@@ -694,6 +712,93 @@ namespace HeadlessServer
             }
 
             Log.Info("SMAPI", $"Sent 'ServerMessage' from '{SmapiBridge.ServerModId}' to {delivered.Count} SMAPI client(s) [{string.Join(", ", delivered)}]: {text}");
+        }
+
+        private static void BackupCommand(string[] args)
+        {
+            string tag = args.Length > 0 ? string.Join("-", args) : "manual";
+            Log.Info("Backup", "Saving world before creating backup...");
+            if (!SaveManager.WriteWorldSave())
+            {
+                Log.Error("Backup", "Backup aborted because saving the world failed.");
+                return;
+            }
+
+            string worldFolder = SaveManager.CurrentSaveFolderName;
+            if (!BackupManager.CreateBackupFromDisk(worldFolder, tag, out string? archivePath, out string? error))
+            {
+                Log.Error("Backup", $"Backup failed: {error}");
+                return;
+            }
+
+            Log.Info("Backup", $"Backup ready: {archivePath}");
+        }
+
+        private static void ListBackupsCommand(string[] args)
+        {
+            string worldFolder = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0])
+                ? args[0].Trim()
+                : (!string.IsNullOrWhiteSpace(SaveManager.ActiveWorldFolder)
+                    ? SaveManager.ActiveWorldFolder
+                    : SaveManager.CurrentSaveFolderName);
+
+            List<BackupManager.BackupEntry> entries = BackupManager.ListBackups(worldFolder);
+            ConsoleUi.Heading($"Backups for '{worldFolder}'", $"({entries.Count})");
+            if (entries.Count == 0)
+            {
+                ConsoleUi.Hint($"No backups found under {ServerConfig.Current.Backup.ResolveBackupsRoot()}. Run 'backup' to create one.");
+                ConsoleUi.Line();
+                return;
+            }
+
+            ConsoleUi.Table(
+                new[] { "#", "Archive", "Size", "Created" },
+                entries.Select(e => (IReadOnlyList<string>)new[]
+                {
+                    Style.Paint($"#{e.Index}", Style.Cyan),
+                    Style.Paint(e.FileName, Style.BrightWhite),
+                    $"{Math.Max(1, e.SizeBytes / 1024)} KB",
+                    Style.Paint(e.CreatedLocal.ToString("yyyy-MM-dd HH:mm:ss"), Style.Gray)
+                }).ToList());
+            ConsoleUi.Line();
+        }
+
+        private static void RestoreBackupCommand(string[] args)
+        {
+            if (args.Length == 0)
+            {
+                Log.Warn("Backup", "Usage: restore <#index|filename> [--confirm]");
+                return;
+            }
+
+            bool confirmed = args.Any(a => a.Equals("--confirm", StringComparison.OrdinalIgnoreCase));
+            string selector = string.Join(" ", args.Where(a => !a.Equals("--confirm", StringComparison.OrdinalIgnoreCase))).Trim();
+            string worldFolder = !string.IsNullOrWhiteSpace(SaveManager.ActiveWorldFolder)
+                ? SaveManager.ActiveWorldFolder
+                : SaveManager.CurrentSaveFolderName;
+
+            if (!BackupManager.TryResolveBackup(worldFolder, selector, out BackupManager.BackupEntry? entry, out string resolveErr) || entry == null)
+            {
+                Log.Warn("Backup", resolveErr);
+                return;
+            }
+
+            if (!confirmed)
+            {
+                Log.Warn("Backup", $"About to restore '{worldFolder}' from #{entry.Index} '{entry.FileName}' ({entry.CreatedLocal:yyyy-MM-dd HH:mm:ss}).");
+                Log.Warn("Backup", "A safety 'pre-restore' backup will be created first, then the server will stop WITHOUT saving current in-memory state.");
+                Log.Warn("Backup", $"Run 'restore #{entry.Index} --confirm' to proceed.");
+                return;
+            }
+
+            if (!BackupManager.RestoreBackup(worldFolder, entry, out string? restoreErr))
+            {
+                Log.Error("Backup", $"Restore failed: {restoreErr}");
+                return;
+            }
+
+            Log.Info("Backup", "Restore complete. Stopping server (skipping in-memory save) so the restored save loads on next start...");
+            RequestGracefulShutdown("backup restore", skipSave: true);
         }
 
         private static void BroadcastHudCommand(HeadlessGameServer gameServer, string[] args)

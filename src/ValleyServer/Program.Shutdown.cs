@@ -9,14 +9,16 @@ namespace HeadlessServer
     {
         private static readonly CancellationTokenSource ShutdownRequest = new CancellationTokenSource();
         private static volatile bool _gracefulShutdownRequested;
+        private static volatile bool _skipSaveOnShutdown;
         private static string _gracefulShutdownReason = "";
 
-        internal static void RequestGracefulShutdown(string reason)
+        internal static void RequestGracefulShutdown(string reason, bool skipSave = false)
         {
             if (_gracefulShutdownRequested)
                 return;
 
             _gracefulShutdownRequested = true;
+            _skipSaveOnShutdown = skipSave;
             _gracefulShutdownReason = reason;
             Log.Info("Shutdown", $"Requested by {reason}.");
 
@@ -34,14 +36,27 @@ namespace HeadlessServer
             Terminal.HidePrompt();
             Log.Info("Shutdown", $"Shutting down gracefully ({_gracefulShutdownReason})...");
 
-            try
+            if (_skipSaveOnShutdown)
             {
-                if (!SaveManager.WriteWorldSave())
-                    Log.Error("Shutdown", "World save failed during shutdown!");
+                Log.Info("Shutdown", "Skipping world save on shutdown as requested (e.g. backup restore).");
             }
-            catch (Exception ex)
+            else
             {
-                Log.Error("Shutdown", $"Exception while saving world", ex);
+                try
+                {
+                    if (!SaveManager.WriteWorldSave())
+                    {
+                        Log.Error("Shutdown", "World save failed during shutdown!");
+                    }
+                    else if (ServerConfig.Current.Backup.Enabled && ServerConfig.Current.Backup.AutoBackupOnShutdown)
+                    {
+                        BackupManager.CreateBackupFromDisk(SaveManager.CurrentSaveFolderName, "shutdown");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Shutdown", $"Exception while saving world", ex);
+                }
             }
 
             gameServer.stopServer();

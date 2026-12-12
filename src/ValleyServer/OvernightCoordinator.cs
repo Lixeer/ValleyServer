@@ -169,8 +169,12 @@ namespace HeadlessServer
                     if (!Game1.newDaySync.hasSaved())
                     {
                         PollStageUntilReady(() => Game1.newDaySync.readyForSave(), "ready_for_save", timeoutMs: saveStageTimeoutMs);
-                        SaveManager.WriteWorldSave();
+                        bool savedOk = SaveManager.WriteWorldSave();
                         Game1.newDaySync.flagSaved();
+                        if (savedOk && ServerConfig.Current.Backup.Enabled && ServerConfig.Current.Backup.AutoBackupOnOvernight)
+                        {
+                            BackupManager.CreateBackupFromDisk(SaveManager.CurrentSaveFolderName, "overnight");
+                        }
                     }
 
                     if (!Game1.newDaySync.hasFinished())
